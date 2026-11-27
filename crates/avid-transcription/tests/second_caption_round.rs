@@ -1,0 +1,127 @@
+use avid_transcription::*;
+use std::{hint::black_box, time::Instant};
+
+fn transcript(language: &str, tokens: &[&str], repetitions: usize) -> Transcript {
+    Transcript {
+        segments: vec![Segment {
+            text: tokens.concat(),
+            words: tokens
+                .iter()
+                .cycle()
+                .take(tokens.len() * repetitions)
+                .enumerate()
+                .map(|(index, &token)| Word {
+                    text: token.into(),
+                    start_seconds: Some(index as f64 / 10.0),
+                    end_seconds: Some(index as f64 / 10.0 + 0.09),
+                    confidence: None,
+                    timing_method: None,
+                })
+                .collect(),
+            start_seconds: None,
+            end_seconds: None,
+        }],
+        language: Some(language.into()),
+        provenance: Provenance::new("caption-test", "fixture"),
+        alignment_provenance: None,
+    }
+}
+
+#[test]
+fn offset_cannot_make_invalid_source_timing_valid() {
+    let mut source = transcript("en", &["bad", "start"], 1);
+    source.segments[0].words[0].start_seconds = Some(-0.1);
+    assert!(source.validate().is_err());
+    assert!(source.offsetting(1.0).is_err());
+}
+
+#[test]
+fn character_budget_preserves_spaces_punctuation_and_unspaced_scripts() {
+    let options = CaptionOptions {
+        maximum_characters: 5,
+        ..Default::default()
+    };
+    for (language, tokens, expected) in [
+        (
+            "en",
+            &[" \tHi", ", ", "a", "b", "é!"][..],
+            &["Hi, a", "b é!"][..],
+        ),
+        (
+            "zh-Hans",
+            &[" 中 ", "文", "标", "！", "新"][..],
+            &["中 文标！", "新"][..],
+        ),
+        (
+            "en",
+            &["你好", "世", "界", "é", "x"][..],
+            &["你好世界é", "x"][..],
+        ),
+    ] {
+        let source = transcript(language, tokens, 1);
+        let cues = caption_cues(&source, &options, &Default::default()).unwrap();
+        assert_eq!(
+            cues.iter().map(|cue| cue.text.as_str()).collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(
+            cues.iter().map(|cue| cue.words.len()).sum::<usize>(),
+            tokens.len()
+        );
+    }
+}
+
+#[test]
+#[ignore = "diagnostic comparison; run with --release --ignored --nocapture"]
+fn caption_grouping_benchmark() {
+    for (language, tokens, repetitions, options) in [
+        (
+            "en",
+            &[" Breaking", "news,", "with", "é", "and", "numbers."][..],
+            1000,
+            CaptionOptions::default(),
+        ),
+        (
+            "en",
+            &[" Long", "text,", "and", "mix", "你好", "é !"][..],
+            1000,
+            CaptionOptions {
+                maximum_characters: 512,
+                maximum_words: 128,
+                maximum_duration: 60.0,
+                maximum_pause: 1.0,
+            },
+        ),
+        (
+            "zh-Hans",
+            &["中", "文", "测", "试", "空 白", "。"][..],
+            1000,
+            CaptionOptions::default(),
+        ),
+    ] {
+        let source = transcript(language, tokens, repetitions);
+        let window = CaptionWindow::default();
+        let captions = caption_cues(&source, &options, &window).unwrap();
+        let serialized = serde_json::to_vec(&captions).unwrap();
+        use sha2::{Digest, Sha256};
+        let mut samples = Vec::new();
+        for _ in 0..17 {
+            let start = Instant::now();
+            for _ in 0..8 {
+                black_box(caption_cues(black_box(&source), black_box(&options), &window).unwrap());
+            }
+            samples.push(start.elapsed().as_secs_f64() * 1000.0 / 8.0);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "{language}/{} median_ms={:.5} cues={} sha256={}",
+            options.maximum_characters,
+            samples[8],
+            captions.len(),
+            Sha256::digest(serialized)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+    }
+}

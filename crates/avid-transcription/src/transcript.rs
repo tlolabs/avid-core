@@ -1,6 +1,6 @@
 use crate::{Error, ModelIdentity, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -190,6 +190,7 @@ impl Transcript {
         if !offset.is_finite() {
             return Err(Error::InvalidInput("source offset must be finite".into()));
         }
+        self.validate()?;
         let mut result = self.clone();
         for segment in &mut result.segments {
             segment.start_seconds = segment.start_seconds.map(|v| v + offset);
@@ -234,28 +235,42 @@ pub struct CaptionCue {
     pub text: String,
     pub words: Vec<Word>,
 }
-fn joined<'a>(words: impl IntoIterator<Item = &'a Word>, language: Option<&str>) -> String {
-    let unspaced = matches!(
-        language.unwrap_or("").split(['-', '_']).next(),
-        Some("zh" | "ja" | "th" | "lo" | "km" | "my")
-    );
-    let mut result = String::new();
-    for word in words {
+#[derive(Default)]
+struct CaptionText {
+    text: String,
+    characters: usize,
+    trailing_whitespace: usize,
+}
+impl CaptionText {
+    fn separator(&self, text: &str, unspaced: bool) -> bool {
         let cjk = |c: char| matches!(c as u32, 0x3040..=0x30ff|0x3400..=0x9fff|0xf900..=0xfaff|0x20000..=0x3134f);
-        let start = word.text.chars().next();
-        let end = result.chars().last();
-        if !result.is_empty()
+        !self.text.is_empty()
             && !unspaced
-            && !start.is_some_and(|v| {
+            && !text.chars().next().is_some_and(|v| {
                 v.is_whitespace() || ".,!?;:%…)]}’”。，、！？；：％）》」』】".contains(v) || cjk(v)
             })
-            && !end.is_some_and(|v| v.is_whitespace() || "([{‘“（《「『【".contains(v) || cjk(v))
-        {
-            result.push(' ');
-        }
-        result.push_str(&word.text);
+            && !self
+                .text
+                .chars()
+                .next_back()
+                .is_some_and(|v| v.is_whitespace() || "([{‘“（《「『【".contains(v) || cjk(v))
     }
-    result.trim().into()
+    fn projected_count(&self, visible_characters: usize, separator: bool) -> usize {
+        self.characters + self.trailing_whitespace + usize::from(separator) + visible_characters
+    }
+    fn push(&mut self, text: &str, visible_characters: usize, separator: bool) {
+        if separator {
+            self.text.push(' ');
+        }
+        self.text.push_str(text);
+        self.characters = self.projected_count(visible_characters, separator);
+        self.trailing_whitespace = text.chars().rev().take_while(|v| v.is_whitespace()).count();
+    }
+    fn finish(&mut self) -> String {
+        let mut value = std::mem::take(self);
+        value.text.truncate(value.text.trim_end().len());
+        value.text
+    }
 }
 pub fn caption_cues(
     transcript: &Transcript,
@@ -283,7 +298,18 @@ pub fn caption_cues(
     )?;
     let mut cues = Vec::new();
     let mut group = Vec::<Word>::new();
-    let flush = |group: &mut Vec<Word>, cues: &mut Vec<CaptionCue>| {
+    let mut text = CaptionText::default();
+    let unspaced = matches!(
+        transcript
+            .language
+            .as_deref()
+            .unwrap_or("")
+            .split(['-', '_'])
+            .next(),
+        Some("zh" | "ja" | "th" | "lo" | "km" | "my")
+    );
+    let flush = |group: &mut Vec<Word>, text: &mut CaptionText, cues: &mut Vec<CaptionCue>| {
+        let cue_text = text.finish();
         if let Some(start) = group.first().and_then(|v| v.start_seconds) {
             let end = group
                 .iter()
@@ -293,7 +319,7 @@ pub fn caption_cues(
                 cues.push(CaptionCue {
                     start_seconds: start,
                     end_seconds: end,
-                    text: joined(group.iter(), transcript.language.as_deref()),
+                    text: cue_text,
                     words: std::mem::take(group),
                 });
             }
@@ -301,12 +327,16 @@ pub fn caption_cues(
         group.clear();
     };
     for word in transcript.segments.iter().flat_map(|v| &v.words) {
+        // Empty segments may contain untimed whitespace. These tokens do not
+        // appear in captions and should not require timing.
+        if word.text.trim().is_empty() {
+            continue;
+        }
         let (Some(start), Some(end)) = (word.start_seconds, word.end_seconds) else {
             return Err(Error::MissingWordTiming);
         };
         let trim_end = window.source_end.unwrap_or(f64::INFINITY);
-        if word.text.trim().is_empty()
-            || end < window.source_start
+        if end < window.source_start
             || start >= trim_end
             || (end == window.source_start && start < end)
         {
@@ -318,48 +348,57 @@ pub fn caption_cues(
         let mut word = word.clone();
         word.start_seconds = Some(start);
         word.end_seconds = Some(end);
+        let mut text_part = if group.is_empty() {
+            word.text.trim_start()
+        } else {
+            &word.text
+        };
+        let mut visible_characters = text_part.trim_end().chars().count();
+        let mut separator = text.separator(text_part, unspaced);
         if let (Some(first), Some(last)) = (group.first(), group.last()) {
             if group.len() >= options.maximum_words
                 || end - first.start_seconds.unwrap() > options.maximum_duration
                 || start - last.end_seconds.unwrap() > options.maximum_pause
-                || joined(
-                    group.iter().chain(std::iter::once(&word)),
-                    transcript.language.as_deref(),
-                )
-                .chars()
-                .count()
-                    > options.maximum_characters
+                || text.projected_count(visible_characters, separator) > options.maximum_characters
             {
-                flush(&mut group, &mut cues);
+                flush(&mut group, &mut text, &mut cues);
+                text_part = word.text.trim_start();
+                visible_characters = text_part.trim_end().chars().count();
+                separator = false;
             }
         }
         let sentence = word
             .text
             .trim()
             .ends_with(['.', '!', '?', '。', '！', '？', '…']);
+        text.push(text_part, visible_characters, separator);
         group.push(word);
         if sentence {
-            flush(&mut group, &mut cues);
+            flush(&mut group, &mut text, &mut cues);
         }
     }
-    flush(&mut group, &mut cues);
+    flush(&mut group, &mut text, &mut cues);
     Ok(cues)
 }
 pub fn export_captions(cues: &[CaptionCue], web_vtt: bool) -> Result<String> {
-    fn timestamp(value: f64, separator: char) -> Result<String> {
+    fn timestamp_ms(value: f64) -> Result<u64> {
         if !value.is_finite() || !(0. ..=9_000_000_000_000.).contains(&value) {
             return Err(Error::InvalidInput(
                 "caption timestamp exceeds export limits".into(),
             ));
         }
-        let ms = (value * 1000.).round() as u64;
-        Ok(format!(
+        Ok((value * 1000.).round() as u64)
+    }
+    fn write_timestamp(result: &mut String, ms: u64, separator: char) {
+        write!(
+            result,
             "{:02}:{:02}:{:02}{separator}{:03}",
             ms / 3_600_000,
             ms / 60_000 % 60,
             ms / 1000 % 60,
             ms % 1000
-        ))
+        )
+        .expect("writing to String cannot fail");
     }
     let mut result = if web_vtt {
         "WEBVTT\n\n".into()
@@ -376,23 +415,32 @@ pub fn export_captions(cues: &[CaptionCue], web_vtt: bool) -> Result<String> {
         }
         previous = cue.start_seconds;
         if !web_vtt {
-            result.push_str(&format!("{}\n", index + 1));
+            writeln!(result, "{}", index + 1).expect("writing to String cannot fail");
         }
         let separator = if web_vtt { '.' } else { ',' };
         let end = cue
             .end_seconds
             .max(((cue.start_seconds * 1000.).round() + 1.) / 1000.);
-        result.push_str(&format!(
-            "{} --> {}\n",
-            timestamp(cue.start_seconds, separator)?,
-            timestamp(end, separator)?
-        ));
-        let text = cue
-            .text
-            .replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;");
-        result.push_str(&text.lines().collect::<Vec<_>>().join(" "));
+        write_timestamp(&mut result, timestamp_ms(cue.start_seconds)?, separator);
+        result.push_str(" --> ");
+        write_timestamp(&mut result, timestamp_ms(end)?, separator);
+        result.push('\n');
+        for (line_index, line) in cue.text.lines().enumerate() {
+            if line_index != 0 {
+                result.push(' ');
+            }
+            let mut unescaped = 0;
+            for (index, value) in line.match_indices(['&', '<', '>']) {
+                result.push_str(&line[unescaped..index]);
+                result.push_str(match value {
+                    "&" => "&amp;",
+                    "<" => "&lt;",
+                    _ => "&gt;",
+                });
+                unescaped = index + value.len();
+            }
+            result.push_str(&line[unescaped..]);
+        }
         result.push_str("\n\n");
     }
     Ok(result)

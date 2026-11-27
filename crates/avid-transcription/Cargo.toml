@@ -12,7 +12,8 @@ whisper = ["dep:avid-whisper-bridge", "dep:avid-media-bridge"]
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sha2 = "0.11"
+# SHA-2 0.11.1+ requires Rust 1.88; keep the established 1.85 floor.
+sha2 = "=0.11.0"
 tempfile = "3.27"
 fs2 = "=0.4.3"
 avid-whisper-bridge = { path = "../avid-whisper-bridge", optional = true }

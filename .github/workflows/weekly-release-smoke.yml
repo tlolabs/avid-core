@@ -58,7 +58,7 @@ jobs:
         shell: bash
         working-directory: source
     env:
-      RUSTUP_TOOLCHAIN: "1.99.1"
+      RUSTUP_TOOLCHAIN: "1.100.0"
       RUST_TARGET: ${{ matrix.target == 'linux-x64' && 'x86_64-unknown-linux-gnu' || matrix.target == 'linux-arm64' && 'aarch64-unknown-linux-gnu' || matrix.target == 'windows-x64' && 'x86_64-pc-windows-msvc' || 'aarch64-pc-windows-msvc' }}
     steps:
       - name: Check out the current smoke controller
@@ -97,7 +97,7 @@ jobs:
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.100.0"
           targets: ${{ steps.layout.outputs.rust_target }}
       - name: Compile the native library
         if: steps.layout.outputs.linked != 'true'

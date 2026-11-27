@@ -87,14 +87,18 @@ public enum CaptionBuilder {
         var words: [TranscriptWord] = []
         var lastSourceStart: Double?
         for word in transcript.segments.flatMap(\.words) {
+            let isWhitespace = word.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             guard let start = word.startSeconds, let end = word.endSeconds else {
+                // Empty segments can contain untimed, invisible tokens. They
+                // are not captions and do not require otherwise valid text to be aligned again.
+                if isWhitespace { continue }
                 throw TranscriptionError.missingWordTiming
             }
             if let lastSourceStart, start < lastSourceStart {
                 throw TranscriptionError.invalidTimestamp("words must be ordered by source start time")
             }
             lastSourceStart = start
-            guard !word.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            guard !isWhitespace else { continue }
             let trimEnd = window.sourceEndSeconds ?? .infinity
             guard end >= window.sourceStartSeconds, start < trimEnd,
                   !(end == window.sourceStartSeconds && start < end) else { continue }

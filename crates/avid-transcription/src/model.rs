@@ -229,18 +229,27 @@ fn no_symlink(path: &Path) -> Result<()> {
     }
     Ok(())
 }
-fn verify(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> bool) -> Result<()> {
+fn open_model(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> bool) -> Result<File> {
     check(cancelled)?;
     no_symlink(path)?;
-    let mut input = File::open(path)?;
+    let input = File::open(path)?;
     let metadata = input.metadata()?;
     if !metadata.is_file() || metadata.len() != manifest.size_bytes {
         return Err(Error::Model(
             "model file size/type does not match pinned manifest".into(),
         ));
     }
+    Ok(input)
+}
+fn stream_model(
+    mut input: File,
+    mut output: Option<&mut File>,
+    manifest: &ModelManifest,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<()> {
     let mut hash = Sha256::new();
-    let mut buffer = vec![0u8; 1024 * 1024];
+    let capacity = manifest.size_bytes.clamp(1, 1024 * 1024) as usize;
+    let mut buffer = vec![0u8; capacity];
     let mut total = 0u64;
     loop {
         check(cancelled)?;
@@ -252,13 +261,26 @@ fn verify(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> bool) -
         if total > manifest.size_bytes {
             return Err(Error::Model("model grew during verification".into()));
         }
-        hash.update(&buffer[..count]);
+        let chunk = &buffer[..count];
+        hash.update(chunk);
+        if let Some(output) = output.as_mut() {
+            output.write_all(chunk)?;
+        }
     }
     let digest: String = hash.finalize().iter().map(|v| format!("{v:02x}")).collect();
     if total != manifest.size_bytes || digest != manifest.sha256 {
         return Err(Error::Model("model SHA-256 verification failed".into()));
     }
     Ok(())
+}
+
+fn verify(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> bool) -> Result<()> {
+    stream_model(
+        open_model(path, manifest, cancelled)?,
+        None,
+        manifest,
+        cancelled,
+    )
 }
 
 fn verify_installation(
@@ -330,35 +352,24 @@ impl ModelStore {
         cancelled: &dyn Fn() -> bool,
     ) -> Result<()> {
         let _lock = self.lock(manifest, true)?;
-        verify(source, manifest, cancelled)?;
+        let input = open_model(source, manifest, cancelled)?;
         let parent = self.root.join(&manifest.id);
         no_symlink(&parent)?;
         fs::create_dir_all(&parent)?;
         let destination = self.directory(manifest)?;
         no_symlink(&destination)?;
         if destination.exists() {
+            stream_model(input, None, manifest, cancelled)?;
             return verify_installation(&destination, manifest, cancelled).map(|_| ());
         }
         let staging = tempfile::Builder::new()
             .prefix(".avid-import-")
             .tempdir_in(&parent)?;
         let output = staging.path().join(&manifest.file);
-        let mut input = File::open(source)?;
         let mut output_file = File::create(&output)?;
-        let mut buffer = vec![0u8; 1024 * 1024];
-        let mut total = 0u64;
-        loop {
-            check(cancelled)?;
-            let count = input.read(&mut buffer)?;
-            if count == 0 {
-                break;
-            }
-            total += count as u64;
-            if total > manifest.size_bytes {
-                return Err(Error::Model("model source grew during import".into()));
-            }
-            output_file.write_all(&buffer[..count])?;
-        }
+        // Verify the selected bytes as they are copied, then independently
+        // re-read the staged bytes before publishing the installation.
+        stream_model(input, Some(&mut output_file), manifest, cancelled)?;
         output_file.sync_all()?;
         drop(output_file);
         verify(&output, manifest, cancelled)?;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3
+
+- Fix timed Swift caption export when an empty segment contains untimed whitespace.
+- Reduce duplicate transcription input work and preserve caption export correctness.
+- Refresh compatible dependencies while preserving the Rust 1.85 Core floor.
+- Source-library release only; authenticated FFmpeg and Whisper SDK pins are unchanged.
+
 ## 0.4.2 - 2026-11-19
 
 - Protect installed Rust transcription models from receipt filename collisions

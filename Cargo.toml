@@ -1,6 +1,6 @@
 [package]
 name = "avid-core"
-version = "0.4.2"
+version = "0.4.3"
 edition = "2021"
 rust-version = "1.85"
 license = "GPL-3.0-or-later"
@@ -25,10 +25,11 @@ legacy-subprocess = []
 lifecycle-diagnostics = []
 
 [dependencies]
-avid-media-bridge = { path = "crates/avid-media-bridge", version = "=0.4.2" }
+avid-media-bridge = { path = "crates/avid-media-bridge", version = "=0.4.3" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sha2 = "0.11"
+# SHA-2 0.11.1+ requires Rust 1.88; keep the established 1.85 floor.
+sha2 = "=0.11.0"
 tempfile = "3.27"
 same-file = "1.0"
 # JPEG coefficient optimization and ImageOptim's PNG backend, built from source.
