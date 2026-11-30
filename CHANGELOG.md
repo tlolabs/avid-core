@@ -1,11 +1,21 @@
 # Changelog
 
+## 0.4.4
+
+- Recognize Apple locale identifiers with underscores when joining captions in
+  languages that normally omit spaces.
+- Add regression coverage for locale handling, caption formatting and timestamp
+  validation.
+
 ## 0.4.3
 
-- Fix timed Swift caption export when an empty segment contains untimed whitespace.
-- Reduce duplicate transcription input work and preserve caption export correctness.
-- Refresh compatible dependencies while preserving the Rust 1.85 Core floor.
-- Source-library release only; authenticated FFmpeg and Whisper SDK pins are unchanged.
+- Verify model bytes while copying imports, retaining independent staged-file
+  verification before publication and using a size-bounded transfer buffer.
+- Reduce repeated caption text allocation and scan work, preserve caption markup
+  escaping and line formatting, and validate transcripts before applying offsets.
+- Ignore untimed whitespace tokens in empty Swift caption segments.
+- Update locked dependencies and the Rust toolchain while preserving the Rust
+  1.85 floor with the existing SHA-2 0.11.0 pin.
 
 ## 0.4.2 - 2026-11-19
 

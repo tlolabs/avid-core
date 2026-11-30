@@ -150,7 +150,9 @@ public enum CaptionBuilder {
     }
 
     private static func joinedText(_ words: [TranscriptWord], language: String?) -> String {
-        let languageCode = language?.lowercased().split(separator: "-").first.map(String.init)
+        // Apple locale identifiers commonly use "_" where BCP 47 uses "-".
+        let languageCode = language?.lowercased()
+            .split(omittingEmptySubsequences: false) { $0 == "-" || $0 == "_" }.first.map(String.init)
         let normallyUnspaced = ["zh", "ja", "th", "lo", "km", "my"].contains(languageCode ?? "")
         var result = ""
         for word in words {

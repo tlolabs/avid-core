@@ -90,6 +90,56 @@ fn caption_markup_and_submillisecond_duration_are_safe() {
 }
 
 #[test]
+fn captions_ignore_untimed_whitespace_in_an_empty_segment() {
+    let mut transcript = fixture();
+    let expected = caption_cues(&transcript, &Default::default(), &Default::default()).unwrap();
+    transcript.segments.insert(
+        0,
+        Segment {
+            text: " \t".into(),
+            words: vec![Word {
+                text: " \t".into(),
+                start_seconds: None,
+                end_seconds: None,
+                confidence: None,
+                timing_method: None,
+            }],
+            start_seconds: None,
+            end_seconds: None,
+        },
+    );
+    assert!(transcript.has_complete_word_timing());
+    assert_eq!(
+        caption_cues(&transcript, &Default::default(), &Default::default()).unwrap(),
+        expected
+    );
+
+    transcript.segments[0].words[0].text = "missing".into();
+    assert!(matches!(
+        caption_cues(&transcript, &Default::default(), &Default::default()),
+        Err(Error::MissingWordTiming)
+    ));
+}
+
+#[test]
+fn caption_export_preserves_line_and_text_format_in_both_formats() {
+    let cues = [CaptionCue {
+        start_seconds: 3661.001,
+        end_seconds: 3662.012,
+        text: "Café & cinema\r\nありがとうございます\n\nnow\n".into(),
+        words: vec![],
+    }];
+    assert_eq!(
+        export_captions(&cues, true).unwrap(),
+        "WEBVTT\n\n01:01:01.001 --> 01:01:02.012\nCafé &amp; cinema ありがとうございます  now\n\n"
+    );
+    assert_eq!(
+        export_captions(&cues, false).unwrap(),
+        "1\n01:01:01,001 --> 01:01:02,012\nCafé &amp; cinema ありがとうございます  now\n\n"
+    );
+}
+
+#[test]
 fn caption_cues_reject_timeline_offsets_that_overflow_word_times() {
     let mut transcript = fixture();
     let segment = &mut transcript.segments[0];
