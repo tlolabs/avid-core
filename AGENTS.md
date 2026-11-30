@@ -16,7 +16,7 @@ Future development must not reintroduce blocking gates without explicit authoriz
 
 ## Owner-directed weekly smoke CI
 
-Automatic CI runs once weekly on Saturday mornings Pacific time (16:17 UTC, 08:17 PST / 09:17 PDT), and native work runs only for a new stable `vMAJOR.MINOR.PATCH` source-release tag that has not already been attempted. Run only native Linux and Windows x86_64/arm64 compilation and basic smoke tests. Do not run macOS CI, push/PR/tag-triggered CI, automatic retries, full diagnostic suites, or release/publication jobs on the scheduled path. Retain broader test and signing tools for deliberate local use. CI remains diagnostic and nonblocking; do not add required checks or approval gates.
+Automatic CI runs once weekly on Sunday mornings Pacific time (16:17 UTC, 08:17 PST / 09:17 PDT), and native work runs only for a new stable `vMAJOR.MINOR.PATCH` source-release tag that has not already been attempted. Run only native Linux and Windows x86_64/arm64 compilation and basic smoke tests. Do not run macOS CI, push/PR/tag-triggered CI, automatic retries, full diagnostic suites, or release/publication jobs on the scheduled path. Retain broader test and signing tools for deliberate local use. CI remains diagnostic and nonblocking; do not add required checks or approval gates.
 
 The scheduled smoke result is not release qualification. Preserve runtime acquisition, source and package integrity, target identity, and signature/update verification. Do not publish smoke artifacts as verified releases or change authenticated runtime/update contracts.
 

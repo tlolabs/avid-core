@@ -292,7 +292,7 @@ filesystem path. No unsupported I/O adapter is implied.
 
 ## Weekly smoke compatibility
 
-The existing Saturday-only four-target Linux/Windows smoke job detects whether
+The existing Sunday-only four-target Linux/Windows smoke job detects whether
 the exact source tag uses linked Core. Linked tags build the pinned FFmpeg SDK
 as a local build prerequisite, compile the native Rust library and run the
 compatibility suite plus one small linked probe/preview/export smoke. Native
