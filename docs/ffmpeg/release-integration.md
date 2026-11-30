@@ -12,6 +12,6 @@ Candidate acquisition is explicit and limited to unpublished local/manual qualif
 
 Optional host observations can be imported with `python3 script/import_host_evidence.py --repository tlolabs/ativ --revision <full-app-build-sha> --run <native-run-id> --target <target> --output docs/ffmpeg/evidence/host-<target>.json`. Use EnCAP equivalently. The importer verifies exact app/workflow/run/job/artifact identity and package hashes, without changing any unperformed signing or upgrade check. No host report is required to build or publish Core.
 
-Historical host-application signing setup is outside Core publication. The notarization profile was unavailable at the last recorded check, and Windows signing provisioning was incomplete; these are host distribution limitations, not Core build or release gates. No external signing credentials or services are changed by this repository policy.
+Historical host-application signing setup is outside Core publication. The notarization profile was unavailable at the last recorded check; this is a host distribution limitation, not a Core build or release gate. No external signing credentials or services are changed by this repository policy.
 
 The PR integration snapshot preserves prior branch history without rewriting it. Publication compares runtime/library inputs directly against the original qualified build revision, rather than requiring that build branch to be merged verbatim. Original build/run provenance remains unchanged; the later release integration commit identifies promotion only.

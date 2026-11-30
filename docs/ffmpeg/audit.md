@@ -6,7 +6,7 @@
 
 > Scope update (2026-09-15, recipe 6): software encoding is authoritative. Windows/Linux GPU interfaces and parity are not required. Historical hardware requirements below are superseded by [the current policy](README.md#configuration-and-dependencies). Minimum-OS qualification remains required. Results below describe earlier recipes unless explicitly identified otherwise.
 
-Audit date: 2026-09-14. Scope: current working trees of AVID Core, ATIV and EnCAP, including uncommitted host work. The hosts are read-only for this change. `baseline/repository-audit.json` records HEADs, dirty-file lists and repository-wide FFmpeg/FFprobe/packaging references with source locations; `binary-locations.json` records executable paths, formats, sizes and SHA-256. Earlier Core extraction documentation is historical and predates this ownership refactor.
+Audit date: 2026-09-14. Scope: current working trees of AVID Core, ATIV and EnCAP, including uncommitted host work. The hosts are read-only for this change. `baseline/repository-audit.json` records HEADs, dirty-file lists and retained FFmpeg/FFprobe/packaging references with source locations; `binary-locations.json` records executable paths, formats, sizes and SHA-256. Earlier Core extraction documentation is historical and predates this ownership refactor.
 
 ## Acquisition, discovery and packaging
 
@@ -24,7 +24,7 @@ Audit date: 2026-09-14. Scope: current working trees of AVID Core, ATIV and EnCA
 | macOS placement | `ATIV.app/Contents/MacOS/{ativ-engine,ffmpeg,ffprobe}` | `EnCap.app/Contents/MacOS/{encap-engine,ffmpeg,ffprobe}` |
 | Windows placement | Adjacent to application/engine in publish directory and installer | Adjacent to application/engine in staging directory/archive |
 | Linux placement | `usr/lib/ativ/{ativ-engine,ffmpeg,ffprobe}`; launchers and package/AppImage rules | `EnCap/bin/{encap-engine,ffmpeg,ffprobe}` within release tar |
-| Signing | macOS codesign nested executables/app, notarytool/stapling, signed DMG/Sparkle; Windows signtool for executables/installer | Current macOS build copies tools, ad-hoc signs nested components/app and verifies; source audit found no equivalent complete Developer ID notarization pipeline for this FFmpeg change |
+| Signing | macOS codesign nested executables/app, notarytool/stapling, signed DMG/Sparkle | Current macOS build copies tools, ad-hoc signs nested components/app and verifies; source audit found no equivalent complete Developer ID notarization pipeline for this FFmpeg change |
 | Notices | Builds record `-buildconf`; optional downloaded license; macOS license input defaults to host LICENSE | Builds retain `-buildconf` and host third-party notices; migration must provide actual runtime license/source bundle |
 
 The audit searches found no Cargo dependency linking libavcodec/libavformat into either host or Core. FFmpeg-family processes remain separate executables. Linux apt packages, macOS development tools, .NET, Swift and other package-manager dependencies support the applications/build environment; they are not the new canonical FFmpeg artifact. EnCAP also uses separate Whisper/Apple transcription tools and native audio playback; those are not FFmpeg dependencies to move into this recipe.

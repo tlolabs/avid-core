@@ -1,6 +1,6 @@
 # Code signing and provenance policy
 
-AVID Core development and source publication do not require cryptographic commit or tag signing, Apple Developer ID signing, notarization, Windows Authenticode, Linux GPG signatures, or manual approval. DCO trailers are encouraged but are not enforced. The source release workflow creates GitHub build provenance on a best-effort basis; failure to create that optional attestation does not block an otherwise verified source release.
+AVID Core development and source publication do not require cryptographic commit or tag signing, Apple Developer ID signing, notarization, Linux GPG signatures, or manual approval. DCO trailers are encouraged but are not enforced. The source release workflow creates GitHub build provenance on a best-effort basis; failure to create that optional attestation does not block an otherwise verified source release.
 
 Source archives still undergo compilation, tests, packaging, checksum verification, and dependency-inventory checks before publication. FFmpeg upstream release and tag signatures are verified when acquiring pinned source; that is source-authenticity verification, not distribution signing, and remains part of the build's supply-chain checks.
 
