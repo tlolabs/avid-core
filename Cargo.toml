@@ -29,7 +29,7 @@ avid-media-bridge = { path = "crates/avid-media-bridge", version = "=0.4.4" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 # SHA-2 0.11.1+ requires Rust 1.88; keep the established 1.85 floor.
-sha2 = "=0.11.0"
+sha2 = "=0.11.2"
 tempfile = "3.27"
 same-file = "1.0"
 # JPEG coefficient optimization and ImageOptim's PNG backend, built from source.
