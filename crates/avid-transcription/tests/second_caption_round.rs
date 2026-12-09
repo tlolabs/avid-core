@@ -73,12 +73,39 @@ fn character_budget_preserves_spaces_punctuation_and_unspaced_scripts() {
 
 #[test]
 fn thai_captions_use_the_same_spacing_for_apple_and_bcp47_locale_identifiers() {
-    for locale in ["th_TH", "th-TH", "TH_th"] {
+    for locale in ["th_TH", "th-TH", "TH_th", "th@calendar=buddhist"] {
         let source = transcript(locale, &["สวัสดี", "ครับ"], 1);
         let cues = caption_cues(&source, &Default::default(), &Default::default()).unwrap();
         assert_eq!(cues.len(), 1, "{locale}");
         assert_eq!(cues[0].text, "สวัสดีครับ", "{locale}");
     }
+}
+
+#[test]
+fn caption_timing_requires_visible_words_regardless_of_segment_text() {
+    let mut source = transcript("en", &["Ready.", " "], 1);
+    let whitespace = &mut source.segments[0].words[1];
+    whitespace.start_seconds = None;
+    whitespace.end_seconds = None;
+    assert!(source.has_complete_word_timing());
+    let cues = caption_cues(&source, &Default::default(), &Default::default()).unwrap();
+    assert_eq!(cues[0].text, "Ready.");
+    assert_eq!(cues[0].words.len(), 1);
+
+    let segment = &mut source.segments[0];
+    segment.text.clear();
+    segment.words[0].start_seconds = None;
+    segment.words[0].end_seconds = None;
+    assert!(!source.has_complete_word_timing());
+    assert!(matches!(
+        caption_cues(&source, &Default::default(), &Default::default()),
+        Err(Error::MissingWordTiming)
+    ));
+
+    let segment = &mut source.segments[0];
+    segment.text = "Unaligned".into();
+    segment.words.remove(0);
+    assert!(!source.has_complete_word_timing());
 }
 
 #[test]

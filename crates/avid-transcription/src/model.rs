@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -12,6 +12,7 @@ pub const WHISPER_REVISION: &str = "4979e04f5dcaccb36057e059bbaed8a2f5288315";
 pub const WHISPER_SOURCE_SHA256: &str =
     "ec8e33f4c838ed459ad0a23da255c0262f150a6f54839a17e504ddf1495305d5";
 const MODEL_RECEIPT: &str = "model.json";
+const MIN_MODEL_RECEIPT_LIMIT: usize = 64 * 1024;
 
 pub(crate) fn pinned_hex(value: &str, length: usize) -> bool {
     value.len() == length
@@ -132,11 +133,6 @@ impl ModelManifest {
         }
     }
     pub fn validate(&self) -> Result<()> {
-        let hex = |v: &str, len| {
-            v.len() == len
-                && v.bytes()
-                    .all(|v| v.is_ascii_digit() || (b'a'..=b'f').contains(&v))
-        };
         let component = |v: &str| {
             !v.is_empty()
                 && !v.starts_with('.')
@@ -145,14 +141,14 @@ impl ModelManifest {
         };
         if !component(&self.id)
             || !component(&self.file)
-            || !hex(&self.revision, 40)
-            || !hex(&self.sha256, 64)
+            || self.file.eq_ignore_ascii_case(MODEL_RECEIPT)
+            || !pinned_hex(&self.revision, 40)
+            || !pinned_hex(&self.sha256, 64)
             || self.size_bytes == 0
             || self.size_bytes > 8_000_000_000
             || self.runtime != "whisper.cpp-1.8.2"
             || self.format != "ggml"
-            || self.repository.split('/').count() != 2
-            || !self.repository.split('/').all(component)
+            || !repository(&self.repository)
             || self.model_license.is_empty()
             || self.sdk_license.is_empty()
         {
@@ -229,6 +225,33 @@ fn no_symlink(path: &Path) -> Result<()> {
     }
     Ok(())
 }
+fn guarded_open_options() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+
+        // Reject substituted final symlinks and avoid blocking on special files.
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    options
+}
+
+fn read_with_cancellation(
+    input: &mut impl Read,
+    buffer: &mut [u8],
+    cancelled: &dyn Fn() -> bool,
+) -> Result<usize> {
+    loop {
+        check(cancelled)?;
+        match input.read(buffer) {
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            result => return Ok(result?),
+        }
+    }
+}
+
 fn check_model_file(metadata: &fs::Metadata, manifest: &ModelManifest) -> Result<()> {
     if !metadata.is_file() || metadata.len() != manifest.size_bytes {
         return Err(Error::Model(
@@ -245,17 +268,7 @@ fn open_model(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> boo
     }
     check_model_file(&metadata, manifest)?;
 
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-
-        // A path can change after the metadata check. Avoid following a
-        // substituted final symlink or blocking on a substituted named pipe.
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let input = options.open(path)?;
+    let input = guarded_open_options().open(path)?;
     check_model_file(&input.metadata()?, manifest)?;
     Ok(input)
 }
@@ -270,8 +283,7 @@ fn stream_model(
     let mut buffer = vec![0u8; capacity];
     let mut total = 0u64;
     loop {
-        check(cancelled)?;
-        let count = input.read(&mut buffer)?;
+        let count = read_with_cancellation(&mut input, &mut buffer, cancelled)?;
         if count == 0 {
             break;
         }
@@ -301,12 +313,53 @@ fn verify(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> bool) -
     )
 }
 
+fn encode_receipt(manifest: &ModelManifest) -> Result<Vec<u8>> {
+    serde_json::to_vec_pretty(manifest).map_err(|error| Error::Model(error.to_string()))
+}
+
+fn read_receipt(
+    path: &Path,
+    manifest: &ModelManifest,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<u8>> {
+    check(cancelled)?;
+    // Allow receipts for older custom manifests with long fields. Only the
+    // requested manifest can raise the bound, never the receipt on disk.
+    let limit = encode_receipt(manifest)?.len().max(MIN_MODEL_RECEIPT_LIMIT);
+    let check_file = |metadata: fs::Metadata| {
+        if !metadata.is_file() || metadata.len() > limit as u64 {
+            return Err(Error::Model(
+                "invalid model receipt file size or type".into(),
+            ));
+        }
+        Ok(())
+    };
+    check_file(fs::symlink_metadata(path)?)?;
+    let input = guarded_open_options().open(path)?;
+    check_file(input.metadata()?)?;
+    let mut input = input.take(limit as u64 + 1);
+    let mut receipt = Vec::new();
+    let mut buffer = [0; 8192];
+    loop {
+        let count = read_with_cancellation(&mut input, &mut buffer, cancelled)?;
+        if count == 0 {
+            return Ok(receipt);
+        }
+        if count > limit - receipt.len() {
+            return Err(Error::Model(
+                "model receipt grew beyond its size limit".into(),
+            ));
+        }
+        receipt.extend_from_slice(&buffer[..count]);
+    }
+}
+
 fn verify_installation(
     directory: &Path,
     manifest: &ModelManifest,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<PathBuf> {
-    let receipt = fs::read(directory.join(MODEL_RECEIPT))?;
+    let receipt = read_receipt(&directory.join(MODEL_RECEIPT), manifest, cancelled)?;
     let installed: ModelManifest =
         serde_json::from_slice(&receipt).map_err(|v| Error::Model(v.to_string()))?;
     if &installed != manifest {
@@ -317,6 +370,19 @@ fn verify_installation(
     let path = directory.join(&manifest.file);
     verify(&path, manifest, cancelled)?;
     Ok(path)
+}
+
+#[cfg(unix)]
+fn sync_directory(path: &Path) {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    // Best effort: directory sync support varies by filesystem. Once rename
+    // succeeds, a sync failure does not undo the visible installation.
+    let _ = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .and_then(|directory| directory.sync_all());
 }
 
 impl ModelStore {
@@ -335,19 +401,21 @@ impl ModelStore {
         let path = directory.join(format!("{}.lock", manifest.id));
         no_symlink(&path)?;
         // Lock inodes are persistent: unlinking a locked file would break exclusion.
-        let file = OpenOptions::new()
-            .read(true)
+        let file = guarded_open_options()
             .write(true)
             .create(true)
             .truncate(false)
             .open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(Error::Model("invalid model lock file type".into()));
+        }
         (if exclusive {
             FileExt::try_lock_exclusive(&file)
         } else {
             FileExt::try_lock_shared(&file)
         })
         .map_err(|v| {
-            if v.kind() == std::io::ErrorKind::WouldBlock {
+            if v.kind() == ErrorKind::WouldBlock {
                 Error::Busy
             } else {
                 Error::Io(v)
@@ -391,12 +459,19 @@ impl ModelStore {
         output_file.sync_all()?;
         drop(output_file);
         verify(&output, manifest, cancelled)?;
-        let receipt =
-            serde_json::to_vec_pretty(manifest).map_err(|v| Error::Model(v.to_string()))?;
-        // A custom model basename can alias the receipt on this filesystem.
-        File::create_new(staging.path().join(MODEL_RECEIPT))?.write_all(&receipt)?;
+        let mut receipt_file = File::create_new(staging.path().join(MODEL_RECEIPT))?;
+        receipt_file.write_all(&encode_receipt(manifest)?)?;
+        receipt_file.sync_all()?;
+        drop(receipt_file);
+        #[cfg(unix)]
+        sync_directory(staging.path());
         check(cancelled)?;
         fs::rename(staging.path(), destination)?;
+        #[cfg(unix)]
+        {
+            sync_directory(&parent);
+            sync_directory(&self.root);
+        }
         Ok(())
     }
     /// Verify every byte under the persistent cross-process lease. Keep this

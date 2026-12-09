@@ -21,13 +21,44 @@ final class CaptionWhitespaceParityTests: XCTestCase {
         XCTAssertEqual(cues.first?.words.count, 1)
     }
 
-    func testUntimedVisibleWordStillRequiresExplicitAlignment() throws {
+    func testUntimedWhitespaceInAVisibleSegmentDoesNotBlockCaptions() throws {
         let source = try Transcript(
-            segments: [TranscriptSegment(text: "Visible", words: [TranscriptWord(text: "Visible")])],
-            language: "en",
+            segments: [TranscriptSegment(text: "Hello there.", words: [
+                TranscriptWord(text: "Hello", startSeconds: 0, endSeconds: 0.3),
+                TranscriptWord(text: " \t"),
+                TranscriptWord(text: "there.", startSeconds: 0.3, endSeconds: 0.6)
+            ])],
+            provenance: TranscriptProvenance(engineID: "test", modelID: "fixture")
+        )
+        XCTAssertTrue(source.hasCompleteWordTiming)
+        let cues = try CaptionBuilder.cues(from: source)
+        XCTAssertEqual(cues.map(\.text), ["Hello there."])
+        XCTAssertEqual(cues.first?.words.map(\.text), ["Hello", "there."])
+    }
+
+    func testUntimedVisibleWordStillRequiresExplicitAlignment() throws {
+        for segmentText in ["Visible", " \n"] {
+            let source = try Transcript(
+                segments: [TranscriptSegment(text: segmentText, words: [TranscriptWord(text: "Visible")])],
+                provenance: TranscriptProvenance(engineID: "test", modelID: "fixture")
+            )
+            XCTAssertFalse(source.hasCompleteWordTiming)
+            XCTAssertThrowsError(try CaptionBuilder.cues(from: source)) { error in
+                XCTAssertEqual(error as? TranscriptionError, .missingWordTiming)
+            }
+        }
+    }
+
+    func testVisibleSegmentNeedsATimedVisibleWord() throws {
+        let source = try Transcript(
+            segments: [TranscriptSegment(text: "Visible", words: [
+                TranscriptWord(text: " ", startSeconds: 0, endSeconds: 0.3)
+            ])],
             provenance: TranscriptProvenance(engineID: "test", modelID: "fixture")
         )
         XCTAssertFalse(source.hasCompleteWordTiming)
-        XCTAssertThrowsError(try CaptionBuilder.cues(from: source))
+        XCTAssertThrowsError(try CaptionBuilder.cues(from: source)) { error in
+            XCTAssertEqual(error as? TranscriptionError, .missingWordTiming)
+        }
     }
 }

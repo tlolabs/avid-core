@@ -3,7 +3,7 @@ import XCTest
 
 final class CaptionLocaleTests: XCTestCase {
     func testThaiCaptionsUseTheSameSpacingForAppleAndBCP47LocaleIdentifiers() throws {
-        for locale in ["th_TH", "th-TH", "TH_th"] {
+        for locale in ["th_TH", "th-TH", "TH_th", "th@calendar=buddhist"] {
             XCTAssertEqual(try captions(language: locale), ["สวัสดีครับ"], locale)
         }
     }

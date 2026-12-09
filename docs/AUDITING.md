@@ -45,11 +45,12 @@ The [release procedure](RELEASING.md) governs publication.
    record the final source identity separately from each audited hash. A
    follow-up audit needs a concrete reason, such as a complex fix or an
    unresolved concern. Keep all attempts within the installed task-wide
-   completed-review budget.
+   completed-review budget. Reports that the runner records as completed
+   count toward it, including any completed partial reports.
 
 Use code-only review paths and include the source context necessary to evaluate
 the change. The scoped inline profile accepts a JSON array of exact
-repository-relative paths with a bounded payload. Record the scope and any
+repository-relative paths with a 64,000-byte inline payload limit. Record the scope and any
 coverage gaps. Freeze the reviewed source during each invocation. Repeat
 `--test` for self-contained commands that work in the scoped copy. Run checks
 that need workspace dependencies, SDKs, signing or native hardware separately.
@@ -58,7 +59,7 @@ functional or target-platform pass.
 
 Only the primary Codex agent invokes the runner. In this example the shell
 variables point to the same repository, baseline, task record and review paths
-through both stages. Update the paths file if findings require broader context.
+through both stages. Change the path selection when the next review needs different context.
 Use a separate audit objective file when the local requirements record contains
 private context that should stay on the review host.
 

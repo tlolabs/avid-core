@@ -85,20 +85,10 @@ public enum CaptionBuilder {
         guard transcript.hasCompleteWordTiming else { throw TranscriptionError.missingWordTiming }
 
         var words: [TranscriptWord] = []
-        var lastSourceStart: Double?
-        for word in transcript.segments.flatMap(\.words) {
-            let isWhitespace = word.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        for word in transcript.segments.flatMap(\.words) where word.hasVisibleText {
             guard let start = word.startSeconds, let end = word.endSeconds else {
-                // Empty segments can contain untimed, invisible tokens. They
-                // are not captions and do not require otherwise valid text to be aligned again.
-                if isWhitespace { continue }
                 throw TranscriptionError.missingWordTiming
             }
-            if let lastSourceStart, start < lastSourceStart {
-                throw TranscriptionError.invalidTimestamp("words must be ordered by source start time")
-            }
-            lastSourceStart = start
-            guard !isWhitespace else { continue }
             let trimEnd = window.sourceEndSeconds ?? .infinity
             guard end >= window.sourceStartSeconds, start < trimEnd,
                   !(end == window.sourceStartSeconds && start < end) else { continue }
@@ -150,9 +140,10 @@ public enum CaptionBuilder {
     }
 
     private static func joinedText(_ words: [TranscriptWord], language: String?) -> String {
-        // Apple locale identifiers commonly use "_" where BCP 47 uses "-".
-        let languageCode = language?.lowercased()
-            .split(omittingEmptySubsequences: false) { $0 == "-" || $0 == "_" }.first.map(String.init)
+        // Apple locale identifiers can have underscore-separated subtags and @ keywords.
+        let languageCode = language?
+            .split(maxSplits: 1, omittingEmptySubsequences: false) { $0 == "-" || $0 == "_" || $0 == "@" }
+            .first?.lowercased()
         let normallyUnspaced = ["zh", "ja", "th", "lo", "km", "my"].contains(languageCode ?? "")
         var result = ""
         for word in words {

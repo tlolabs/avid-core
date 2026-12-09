@@ -156,12 +156,18 @@ impl Transcript {
         Ok(transcript)
     }
     pub fn has_complete_word_timing(&self) -> bool {
-        self.segments.iter().all(|s| {
-            s.text.trim().is_empty()
-                || (!s.words.is_empty()
-                    && s.words
-                        .iter()
-                        .all(|w| w.start_seconds.is_some() && w.end_seconds.is_some()))
+        self.segments.iter().all(|segment| {
+            let mut has_visible_words = false;
+            for word in &segment.words {
+                if word.text.trim().is_empty() {
+                    continue;
+                }
+                if word.start_seconds.is_none() || word.end_seconds.is_none() {
+                    return false;
+                }
+                has_visible_words = true;
+            }
+            has_visible_words || segment.text.trim().is_empty()
         })
     }
     /// Atomic batch correction: all indices are checked before any change. Only
@@ -302,7 +308,7 @@ pub fn caption_cues(
     let unspaced = transcript
         .language
         .as_deref()
-        .and_then(|locale| locale.split(['-', '_']).next())
+        .and_then(|locale| locale.split(['-', '_', '@']).next())
         .is_some_and(|language| {
             ["zh", "ja", "th", "lo", "km", "my"]
                 .iter()

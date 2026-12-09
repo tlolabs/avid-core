@@ -242,20 +242,29 @@ fn model_import_rejects_directories_and_symbolic_links_as_sources() {
 }
 
 #[test]
-fn model_import_never_overwrites_the_payload_with_its_receipt() {
+fn model_import_rejects_reserved_receipt_names_and_invalid_repositories() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("cache");
     let store = ModelStore::new(&root).unwrap();
     let source = temporary.path().join("source.bin");
     std::fs::write(&source, b"model").unwrap();
     let mut manifest = manifest(b"model");
-    manifest.file = "model.json".into();
-
-    assert!(store.import(&manifest, &source, &|| false).is_err());
-    let installation = root
-        .join(&manifest.id)
-        .join(manifest.installation_id().unwrap());
-    assert!(!installation.exists());
+    for reserved_name in ["model.json", "Model.JSON"] {
+        manifest.file = reserved_name.into();
+        assert!(matches!(manifest.validate(), Err(Error::Model(_))));
+        assert!(matches!(
+            store.import(&manifest, &source, &|| false),
+            Err(Error::Model(_))
+        ));
+    }
+    manifest.file = "fixture.bin".into();
+    manifest.repository = "model-publisher/_model".into();
+    assert!(matches!(manifest.validate(), Err(Error::Model(_))));
+    assert!(matches!(
+        store.import(&manifest, &source, &|| false),
+        Err(Error::Model(_))
+    ));
+    assert!(!root.join(&manifest.id).exists());
 }
 
 #[test]
@@ -278,6 +287,37 @@ fn reimport_checks_the_installed_receipt_as_well_as_the_model_bytes() {
     store.remove(&manifest).unwrap();
     store.import(&manifest, &source, &|| false).unwrap();
     assert!(store.lease(&manifest, &|| false).is_ok());
+}
+
+#[test]
+fn model_receipts_bound_disk_reads_and_preserve_large_valid_manifests() {
+    let temporary = tempfile::tempdir().unwrap();
+    let store = ModelStore::new(temporary.path().join("cache")).unwrap();
+    let source = temporary.path().join("source.bin");
+    std::fs::write(&source, b"model").unwrap();
+    let mut manifest = manifest(b"model");
+    manifest.model_license = "Custom license notice\n".repeat(4096);
+
+    store.import(&manifest, &source, &|| false).unwrap();
+    let lease = store.lease(&manifest, &|| false).unwrap();
+    let receipt_path = lease.path().with_file_name("model.json");
+    drop(lease);
+    let mut receipt = std::fs::read(&receipt_path).unwrap();
+    receipt.push(b' ');
+    std::fs::write(receipt_path, receipt).unwrap();
+
+    assert!(matches!(
+        store.lease(&manifest, &|| true),
+        Err(Error::Cancelled)
+    ));
+    assert!(matches!(
+        store.lease(&manifest, &|| false),
+        Err(Error::Model(_))
+    ));
+    assert!(matches!(
+        store.import(&manifest, &source, &|| false),
+        Err(Error::Model(_))
+    ));
 }
 
 fn pinned_fixture() -> Transcript {
