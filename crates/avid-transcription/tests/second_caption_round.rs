@@ -72,6 +72,16 @@ fn character_budget_preserves_spaces_punctuation_and_unspaced_scripts() {
 }
 
 #[test]
+fn thai_captions_use_the_same_spacing_for_apple_and_bcp47_locale_identifiers() {
+    for locale in ["th_TH", "th-TH", "TH_th"] {
+        let source = transcript(locale, &["สวัสดี", "ครับ"], 1);
+        let cues = caption_cues(&source, &Default::default(), &Default::default()).unwrap();
+        assert_eq!(cues.len(), 1, "{locale}");
+        assert_eq!(cues[0].text, "สวัสดีครับ", "{locale}");
+    }
+}
+
+#[test]
 #[ignore = "diagnostic comparison; run with --release --ignored --nocapture"]
 fn caption_grouping_benchmark() {
     for (language, tokens, repetitions, options) in [

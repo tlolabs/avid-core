@@ -123,13 +123,13 @@ Rollout sequence:
 
 ## Safe workflow skeleton
 
-This is an integration sketch, not a complete build recipe. Use the repository's approved pinned action revisions and native smoke commands. Configure AVID Core for Saturday and all other repositories for Sunday. A single `16:17 UTC` schedule is `08:17 PST` / `09:17 PDT`, both Pacific morning, and avoids a duplicate DST schedule. Do not add push, tag, release, pull-request, or workflow-dispatch triggers when the requirement is scheduled-only weekly execution.
+This is an integration sketch, not a complete build recipe. Use the repository's approved pinned action revisions and native smoke commands. AVID Core runs on Sunday. A single `16:17 UTC` schedule is `08:17 PST` / `09:17 PDT`, both Pacific morning, and avoids a duplicate DST schedule. Do not add push, tag, release, pull-request, or workflow-dispatch triggers when the requirement is scheduled-only weekly execution.
 
 ```yaml
 name: Weekly release smoke
 on:
   schedule:
-    - cron: '17 16 * * 0' # Sunday; use 6 for AVID Core Saturday
+    - cron: '17 16 * * 0' # Sunday
 permissions:
   contents: read
 concurrency:

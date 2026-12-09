@@ -7,6 +7,9 @@ inactive under [the workflow archive](../.github/workflow-archive/2026-11-08/REA
 Pushing a tag does not publish a release automatically. Do not restore or dispatch
 archived workflows without a new explicit owner instruction.
 
+When the owner requests both external reviews, use the [audit loop](AUDITING.md)
+before final release verification. Keep the results diagnostic.
+
 For a source release, verify that the tag matches `Cargo.toml`, build and test the
 source, push the release commit and annotated tag, and create its GitHub Release.
 GitHub provides the tagged source archives. If publishing a `.crate` asset, package

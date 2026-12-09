@@ -19,6 +19,9 @@ fs2 = "=0.4.3"
 avid-whisper-bridge = { path = "../avid-whisper-bridge", optional = true }
 avid-media-bridge = { path = "../avid-media-bridge", optional = true }
 
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"
+
 [[example]]
 name = "recognize"
 required-features = ["whisper"]

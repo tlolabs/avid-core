@@ -216,6 +216,32 @@ fn corrupt_cancelled_and_unsafe_model_imports_never_publish() {
 }
 
 #[test]
+fn model_import_rejects_directories_and_symbolic_links_as_sources() {
+    let temporary = tempfile::tempdir().unwrap();
+    let store = ModelStore::new(temporary.path().join("cache")).unwrap();
+    let manifest = manifest(b"model");
+
+    assert!(matches!(
+        store.import(&manifest, temporary.path(), &|| false),
+        Err(Error::Model(_))
+    ));
+
+    #[cfg(unix)]
+    {
+        let model = temporary.path().join("model.bin");
+        std::fs::write(&model, b"model").unwrap();
+        let link = temporary.path().join("model-link.bin");
+        std::os::unix::fs::symlink(model, &link).unwrap();
+        assert!(matches!(
+            store.import(&manifest, &link, &|| false),
+            Err(Error::Model(_))
+        ));
+    }
+
+    assert!(store.lease(&manifest, &|| false).is_err());
+}
+
+#[test]
 fn model_import_never_overwrites_the_payload_with_its_receipt() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("cache");

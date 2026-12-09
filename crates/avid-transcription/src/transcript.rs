@@ -299,15 +299,15 @@ pub fn caption_cues(
     let mut cues = Vec::new();
     let mut group = Vec::<Word>::new();
     let mut text = CaptionText::default();
-    let unspaced = matches!(
-        transcript
-            .language
-            .as_deref()
-            .unwrap_or("")
-            .split(['-', '_'])
-            .next(),
-        Some("zh" | "ja" | "th" | "lo" | "km" | "my")
-    );
+    let unspaced = transcript
+        .language
+        .as_deref()
+        .and_then(|locale| locale.split(['-', '_']).next())
+        .is_some_and(|language| {
+            ["zh", "ja", "th", "lo", "km", "my"]
+                .iter()
+                .any(|code| language.eq_ignore_ascii_case(code))
+        });
     let flush = |group: &mut Vec<Word>, text: &mut CaptionText, cues: &mut Vec<CaptionCue>| {
         let cue_text = text.finish();
         if let Some(start) = group.first().and_then(|v| v.start_seconds) {

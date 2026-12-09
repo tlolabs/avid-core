@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.5
+
+- Document the Codex, Gemini and Copilot audit loop for requested reviews.
+- Align Rust caption spacing with Swift for uppercase language tags.
+- Reject nonregular model files before import and protect the final open on Unix.
+- Align the smoke-policy test and examples with the Sunday CI schedule.
+
 ## 0.4.4
 
 - Recognize Apple locale identifiers with underscores when joining captions in

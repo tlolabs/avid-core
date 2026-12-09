@@ -220,25 +220,43 @@ fn check(cancelled: &dyn Fn() -> bool) -> Result<()> {
         Ok(())
     }
 }
+fn model_symlink(path: &Path) -> Error {
+    Error::Model(format!("model path is a symlink: {}", path.display()))
+}
 fn no_symlink(path: &Path) -> Result<()> {
     if fs::symlink_metadata(path).is_ok_and(|v| v.file_type().is_symlink()) {
-        return Err(Error::Model(format!(
-            "model path is a symlink: {}",
-            path.display()
-        )));
+        return Err(model_symlink(path));
     }
     Ok(())
 }
-fn open_model(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> bool) -> Result<File> {
-    check(cancelled)?;
-    no_symlink(path)?;
-    let input = File::open(path)?;
-    let metadata = input.metadata()?;
+fn check_model_file(metadata: &fs::Metadata, manifest: &ModelManifest) -> Result<()> {
     if !metadata.is_file() || metadata.len() != manifest.size_bytes {
         return Err(Error::Model(
             "model file size/type does not match pinned manifest".into(),
         ));
     }
+    Ok(())
+}
+fn open_model(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> bool) -> Result<File> {
+    check(cancelled)?;
+    let metadata = fs::symlink_metadata(path)?;
+    if metadata.is_symlink() {
+        return Err(model_symlink(path));
+    }
+    check_model_file(&metadata, manifest)?;
+
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+
+        // A path can change after the metadata check. Avoid following a
+        // substituted final symlink or blocking on a substituted named pipe.
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let input = options.open(path)?;
+    check_model_file(&input.metadata()?, manifest)?;
     Ok(input)
 }
 fn stream_model(

@@ -19,7 +19,7 @@ class SmokeLayoutTests(unittest.TestCase):
 
     def test_schedule_targets_and_diagnostic_scope_remain_fixed(self):
         workflow = (ROOT / '.github/workflows/weekly-release-smoke.yml').read_text()
-        self.assertIn("cron: '17 16 * * 6'", workflow)
+        self.assertIn("cron: '17 16 * * 0'", workflow)
         self.assertNotIn('workflow_dispatch:', workflow)
         self.assertNotIn('pull_request:', workflow)
         self.assertNotIn('push:', workflow)
