@@ -436,12 +436,15 @@ pub fn export_captions(cues: &[CaptionCue], web_vtt: bool) -> Result<String> {
                 result.push(' ');
             }
             let mut unescaped = 0;
-            for (index, value) in line.match_indices(['&', '<', '>']) {
+            // Rust lines handles LF and CRLF. Subtitle parsers can also
+            // treat a bare carriage return as a structural line break.
+            for (index, value) in line.match_indices(['&', '<', '>', '\r']) {
                 result.push_str(&line[unescaped..index]);
                 result.push_str(match value {
                     "&" => "&amp;",
                     "<" => "&lt;",
-                    _ => "&gt;",
+                    ">" => "&gt;",
+                    _ => " ",
                 });
                 unescaped = index + value.len();
             }

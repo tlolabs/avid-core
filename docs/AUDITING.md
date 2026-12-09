@@ -61,7 +61,8 @@ Only the primary Codex agent invokes the runner. In this example the shell
 variables point to the same repository, baseline, task record and review paths
 through both stages. Change the path selection when the next review needs different context.
 Use a separate audit objective file when the local requirements record contains
-private context that should stay on the review host.
+private context that should stay on the review host. Include the original
+requirements, baseline and task ID in the reviewer-facing objective.
 
 ```sh
 # Step 2

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{ErrorKind, Read, Write},
+    io::{self, ErrorKind, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -12,7 +12,43 @@ pub const WHISPER_REVISION: &str = "4979e04f5dcaccb36057e059bbaed8a2f5288315";
 pub const WHISPER_SOURCE_SHA256: &str =
     "ec8e33f4c838ed459ad0a23da255c0262f150a6f54839a17e504ddf1495305d5";
 const MODEL_RECEIPT: &str = "model.json";
-const MIN_MODEL_RECEIPT_LIMIT: usize = 64 * 1024;
+// The native JSON request permits 4 MiB. Allow room for pretty-printing a
+// receipt from any manifest that fit that request, including custom notices.
+const MAX_MODEL_RECEIPT_BYTES: usize = 4 * 1024 * 1024 + 4096;
+
+struct ReceiptSize(usize);
+
+impl Write for ReceiptSize {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > MAX_MODEL_RECEIPT_BYTES - self.0 {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                "model receipt exceeds size limit",
+            ));
+        }
+        self.0 += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn windows_component(value: &str) -> bool {
+    let stem = value
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    !value.ends_with('.')
+        && !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        && !matches!(
+            stem.as_bytes(),
+            [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9']
+        )
+}
 
 pub(crate) fn pinned_hex(value: &str, length: usize) -> bool {
     value.len() == length
@@ -141,7 +177,7 @@ impl ModelManifest {
         };
         if !component(&self.id)
             || !component(&self.file)
-            || self.file.eq_ignore_ascii_case(MODEL_RECEIPT)
+            || self.file == MODEL_RECEIPT
             || !pinned_hex(&self.revision, 40)
             || !pinned_hex(&self.sha256, 64)
             || self.size_bytes == 0
@@ -154,6 +190,12 @@ impl ModelManifest {
         {
             return Err(Error::Model("invalid pinned GGML model manifest".into()));
         }
+        #[cfg(windows)]
+        if !windows_component(&self.id) || !windows_component(&self.file) {
+            return Err(Error::Model("invalid Windows model path component".into()));
+        }
+        serde_json::to_writer_pretty(ReceiptSize(0), self)
+            .map_err(|error| Error::Model(error.to_string()))?;
         Ok(())
     }
     /// Includes every manifest field, so the same model revision cannot alias a
@@ -217,10 +259,29 @@ fn check(cancelled: &dyn Fn() -> bool) -> Result<()> {
     }
 }
 fn model_symlink(path: &Path) -> Error {
-    Error::Model(format!("model path is a symlink: {}", path.display()))
+    Error::Model(format!(
+        "model path is a symlink or reparse point: {}",
+        path.display()
+    ))
+}
+fn is_link(metadata: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        metadata.is_symlink()
+    }
+}
+fn is_regular_file(metadata: &fs::Metadata) -> bool {
+    metadata.is_file() && !is_link(metadata)
 }
 fn no_symlink(path: &Path) -> Result<()> {
-    if fs::symlink_metadata(path).is_ok_and(|v| v.file_type().is_symlink()) {
+    if fs::symlink_metadata(path).is_ok_and(|metadata| is_link(&metadata)) {
         return Err(model_symlink(path));
     }
     Ok(())
@@ -234,6 +295,13 @@ fn guarded_open_options() -> OpenOptions {
 
         // Reject substituted final symlinks and avoid blocking on special files.
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
     options
 }
@@ -253,7 +321,7 @@ fn read_with_cancellation(
 }
 
 fn check_model_file(metadata: &fs::Metadata, manifest: &ModelManifest) -> Result<()> {
-    if !metadata.is_file() || metadata.len() != manifest.size_bytes {
+    if !is_regular_file(metadata) || metadata.len() != manifest.size_bytes {
         return Err(Error::Model(
             "model file size/type does not match pinned manifest".into(),
         ));
@@ -263,7 +331,7 @@ fn check_model_file(metadata: &fs::Metadata, manifest: &ModelManifest) -> Result
 fn open_model(path: &Path, manifest: &ModelManifest, cancelled: &dyn Fn() -> bool) -> Result<File> {
     check(cancelled)?;
     let metadata = fs::symlink_metadata(path)?;
-    if metadata.is_symlink() {
+    if is_link(&metadata) {
         return Err(model_symlink(path));
     }
     check_model_file(&metadata, manifest)?;
@@ -317,17 +385,10 @@ fn encode_receipt(manifest: &ModelManifest) -> Result<Vec<u8>> {
     serde_json::to_vec_pretty(manifest).map_err(|error| Error::Model(error.to_string()))
 }
 
-fn read_receipt(
-    path: &Path,
-    manifest: &ModelManifest,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<Vec<u8>> {
+fn read_receipt(path: &Path, cancelled: &dyn Fn() -> bool) -> Result<Vec<u8>> {
     check(cancelled)?;
-    // Allow receipts for older custom manifests with long fields. Only the
-    // requested manifest can raise the bound, never the receipt on disk.
-    let limit = encode_receipt(manifest)?.len().max(MIN_MODEL_RECEIPT_LIMIT);
     let check_file = |metadata: fs::Metadata| {
-        if !metadata.is_file() || metadata.len() > limit as u64 {
+        if !is_regular_file(&metadata) || metadata.len() > MAX_MODEL_RECEIPT_BYTES as u64 {
             return Err(Error::Model(
                 "invalid model receipt file size or type".into(),
             ));
@@ -337,7 +398,7 @@ fn read_receipt(
     check_file(fs::symlink_metadata(path)?)?;
     let input = guarded_open_options().open(path)?;
     check_file(input.metadata()?)?;
-    let mut input = input.take(limit as u64 + 1);
+    let mut input = input.take(MAX_MODEL_RECEIPT_BYTES as u64 + 1);
     let mut receipt = Vec::new();
     let mut buffer = [0; 8192];
     loop {
@@ -345,7 +406,7 @@ fn read_receipt(
         if count == 0 {
             return Ok(receipt);
         }
-        if count > limit - receipt.len() {
+        if count > MAX_MODEL_RECEIPT_BYTES - receipt.len() {
             return Err(Error::Model(
                 "model receipt grew beyond its size limit".into(),
             ));
@@ -359,7 +420,7 @@ fn verify_installation(
     manifest: &ModelManifest,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<PathBuf> {
-    let receipt = read_receipt(&directory.join(MODEL_RECEIPT), manifest, cancelled)?;
+    let receipt = read_receipt(&directory.join(MODEL_RECEIPT), cancelled)?;
     let installed: ModelManifest =
         serde_json::from_slice(&receipt).map_err(|v| Error::Model(v.to_string()))?;
     if &installed != manifest {
@@ -373,16 +434,24 @@ fn verify_installation(
 }
 
 #[cfg(unix)]
-fn sync_directory(path: &Path) {
+fn sync_directory(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
-    // Best effort: directory sync support varies by filesystem. Once rename
-    // succeeds, a sync failure does not undo the visible installation.
-    let _ = OpenOptions::new()
+    let directory = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .and_then(|directory| directory.sync_all());
+        .open(path)?;
+    match directory.sync_all() {
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::InvalidInput | ErrorKind::Unsupported
+            ) =>
+        {
+            Ok(())
+        }
+        result => result,
+    }
 }
 
 impl ModelStore {
@@ -406,7 +475,7 @@ impl ModelStore {
             .create(true)
             .truncate(false)
             .open(path)?;
-        if !file.metadata()?.is_file() {
+        if !is_regular_file(&file.metadata()?) {
             return Err(Error::Model("invalid model lock file type".into()));
         }
         (if exclusive {
@@ -429,8 +498,9 @@ impl ModelStore {
             .join(&manifest.id)
             .join(manifest.installation_id()?))
     }
-    /// Explicitly import exact model bytes. Copy+verify prevents external sources
-    /// or extra directory files from changing the installed model definition.
+    /// Import exact model bytes and sync the model and receipt before publishing
+    /// the verified directory atomically. Directory entry durability across
+    /// power loss depends on the platform and filesystem.
     pub fn import(
         &self,
         manifest: &ModelManifest,
@@ -451,26 +521,37 @@ impl ModelStore {
         let staging = tempfile::Builder::new()
             .prefix(".avid-import-")
             .tempdir_in(&parent)?;
+        // Reserve both names before copying. Exclusive creation catches
+        // aliases on the actual volume without rejecting older installs on
+        // case-sensitive volumes.
+        let mut receipt_file = File::create_new(staging.path().join(MODEL_RECEIPT))?;
         let output = staging.path().join(&manifest.file);
-        let mut output_file = File::create(&output)?;
+        let mut output_file = File::create_new(&output).map_err(|error| {
+            if error.kind() == ErrorKind::AlreadyExists {
+                Error::Model("model filename aliases the installation receipt".into())
+            } else {
+                Error::Io(error)
+            }
+        })?;
         // Verify the selected bytes as they are copied, then independently
         // re-read the staged bytes before publishing the installation.
         stream_model(input, Some(&mut output_file), manifest, cancelled)?;
         output_file.sync_all()?;
         drop(output_file);
         verify(&output, manifest, cancelled)?;
-        let mut receipt_file = File::create_new(staging.path().join(MODEL_RECEIPT))?;
         receipt_file.write_all(&encode_receipt(manifest)?)?;
         receipt_file.sync_all()?;
         drop(receipt_file);
         #[cfg(unix)]
-        sync_directory(staging.path());
+        sync_directory(staging.path())?;
         check(cancelled)?;
         fs::rename(staging.path(), destination)?;
         #[cfg(unix)]
         {
-            sync_directory(&parent);
-            sync_directory(&self.root);
+            // The verified install is already visible. A directory sync
+            // failure here cannot undo the rename or be safely retried.
+            let _ = sync_directory(&parent);
+            let _ = sync_directory(&self.root);
         }
         Ok(())
     }

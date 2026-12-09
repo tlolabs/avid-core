@@ -4,7 +4,8 @@
 
 - Document the Codex, Gemini and Copilot audit loop for requested reviews.
 - Match Rust and Swift caption behavior for mixed-case and Apple locale
-  identifiers, and require timing consistently for visible words.
+  identifiers, require timing consistently for visible words, and flatten bare
+  carriage returns in exports.
 - Harden model imports, receipts and locks, including guarded Unix opens and
   durable receipt writes before installation.
 - Align the smoke-policy test and examples with the Sunday CI schedule.

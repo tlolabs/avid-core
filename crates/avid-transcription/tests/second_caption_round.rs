@@ -109,6 +109,21 @@ fn caption_timing_requires_visible_words_regardless_of_segment_text() {
 }
 
 #[test]
+fn caption_export_flattens_bare_carriage_returns_and_preserves_escaping() {
+    let cue = CaptionCue {
+        start_seconds: 0.0,
+        end_seconds: 1.0,
+        text: "First\rsecond\r\nthird & <fourth>".into(),
+        words: Vec::new(),
+    };
+    for web_vtt in [false, true] {
+        let output = export_captions(std::slice::from_ref(&cue), web_vtt).unwrap();
+        assert!(!output.contains('\r'));
+        assert!(output.contains("\nFirst second third &amp; &lt;fourth&gt;\n\n"));
+    }
+}
+
+#[test]
 #[ignore = "diagnostic comparison; run with --release --ignored --nocapture"]
 fn caption_grouping_benchmark() {
     for (language, tokens, repetitions, options) in [

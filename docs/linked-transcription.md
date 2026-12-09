@@ -221,6 +221,11 @@ must await the executing call. Do not recursively use the same native model
 context or mutate installed files. Cache roots must be private host-controlled
 directories; persistent model-lock inodes must not be replaced externally.
 
+The portable store caps encoded model receipts at 4 MiB plus 4 KiB, which
+allows for pretty-printing a manifest from any supported ABI request. Import
+flushes the model and receipt before atomically publishing the directory.
+Directory-entry durability during power loss depends on the host filesystem.
+
 Hosts import media into accessible local storage first. Apple security-scoped
 URLs require host-managed permission/access lifetime. Android `content://` URIs
 are imported through the document resolver; neither URI nor a security permission

@@ -249,14 +249,12 @@ fn model_import_rejects_reserved_receipt_names_and_invalid_repositories() {
     let source = temporary.path().join("source.bin");
     std::fs::write(&source, b"model").unwrap();
     let mut manifest = manifest(b"model");
-    for reserved_name in ["model.json", "Model.JSON"] {
-        manifest.file = reserved_name.into();
-        assert!(matches!(manifest.validate(), Err(Error::Model(_))));
-        assert!(matches!(
-            store.import(&manifest, &source, &|| false),
-            Err(Error::Model(_))
-        ));
-    }
+    manifest.file = "model.json".into();
+    assert!(matches!(manifest.validate(), Err(Error::Model(_))));
+    assert!(matches!(
+        store.import(&manifest, &source, &|| false),
+        Err(Error::Model(_))
+    ));
     manifest.file = "fixture.bin".into();
     manifest.repository = "model-publisher/_model".into();
     assert!(matches!(manifest.validate(), Err(Error::Model(_))));
@@ -265,6 +263,49 @@ fn model_import_rejects_reserved_receipt_names_and_invalid_repositories() {
         Err(Error::Model(_))
     ));
     assert!(!root.join(&manifest.id).exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_manifests_reject_device_names_and_trailing_dots() {
+    let mut manifest = manifest(b"model");
+    for reserved_name in [
+        "model.json.",
+        "NUL",
+        "com1.bin",
+        "LpT9.archive.bin",
+        "AUX.bin",
+    ] {
+        manifest.file = reserved_name.into();
+        assert!(matches!(manifest.validate(), Err(Error::Model(_))));
+    }
+    manifest.file = "fixture.bin".into();
+    manifest.id = "prn.namespace".into();
+    assert!(matches!(manifest.validate(), Err(Error::Model(_))));
+}
+
+#[test]
+fn receipt_aliases_follow_the_volume_case_rules() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("cache");
+    let store = ModelStore::new(&root).unwrap();
+    let source = temporary.path().join("source.bin");
+    std::fs::write(&source, b"model").unwrap();
+    std::fs::write(root.join("case-probe"), b"").unwrap();
+    let case_sensitive = !root.join("CASE-PROBE").exists();
+    let mut manifest = manifest(b"model");
+    manifest.file = "Model.JSON".into();
+    manifest.validate().unwrap();
+
+    let imported = store.import(&manifest, &source, &|| false);
+    if case_sensitive {
+        imported.unwrap();
+        let lease = store.lease(&manifest, &|| false).unwrap();
+        assert_eq!(std::fs::read(lease.path()).unwrap(), b"model");
+    } else {
+        assert!(matches!(imported, Err(Error::Model(_))));
+        assert!(store.lease(&manifest, &|| false).is_err());
+    }
 }
 
 #[test]
@@ -303,7 +344,7 @@ fn model_receipts_bound_disk_reads_and_preserve_large_valid_manifests() {
     let receipt_path = lease.path().with_file_name("model.json");
     drop(lease);
     let mut receipt = std::fs::read(&receipt_path).unwrap();
-    receipt.push(b' ');
+    receipt.resize(5 * 1024 * 1024, b' ');
     std::fs::write(receipt_path, receipt).unwrap();
 
     assert!(matches!(
@@ -318,6 +359,9 @@ fn model_receipts_bound_disk_reads_and_preserve_large_valid_manifests() {
         store.import(&manifest, &source, &|| false),
         Err(Error::Model(_))
     ));
+
+    manifest.model_license = "x".repeat(5 * 1024 * 1024);
+    assert!(matches!(manifest.validate(), Err(Error::Model(_))));
 }
 
 fn pinned_fixture() -> Transcript {
