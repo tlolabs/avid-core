@@ -12,7 +12,7 @@ No production operation should launch ffmpeg/ffprobe, Python or a helper.
 available only through `legacy-subprocess` for historical comparison. Runtime
 pair verification, discovery and management APIs remain behind that feature;
 existing authenticated manifests and consumer pins retain their exact contract.
-The source version is 0.4.5. For a host integration, pin the release tag's
+The source version is 0.4.6. For a host integration, pin the release tag's
 immutable commit and artifact identities after native qualification for the
 host's target.
 Use the complete source workspace: the Core crate now depends on local bridge

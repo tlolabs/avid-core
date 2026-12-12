@@ -18,6 +18,42 @@ def execute(command, cwd, env):
     subprocess.run(list(map(str, command)), cwd=cwd, env=env, check=True)
 
 
+def run_ffmpeg_configure(configure, ffmpeg, env, host_cc=None):
+    if host_cc:
+        configure.append('--host-cc=' + host_cc)
+    try:
+        execute(['sh', 'configure', *configure], ffmpeg, env)
+    except subprocess.CalledProcessError:
+        # Keep the underlying compile/link probe visible in CI, without
+        # archiving the full build tree or dumping the inherited environment.
+        log = ffmpeg / 'ffbuild/config.log'
+        try:
+            with log.open('rb') as stream:
+                stream.seek(max(0, log.stat().st_size - 16384))
+                print(stream.read(16384).decode('utf-8', errors='replace'), flush=True)
+        except OSError:
+            pass
+        raise
+
+
+def x265_static_metadata(text, cpp_runtime, system):
+    # FFmpeg configures via its C driver, which does not automatically link
+    # the C++ standard library or the separate Linux/Android libm. CMake's static try-compile
+    # does not discover the implicit runtime closure.
+    required = ['-l' + cpp_runtime]
+    if system in ('linux', 'android'):
+        required += ['-lm']
+
+    def add_missing(match):
+        present = match[1].split()
+        return match[1].rstrip() + ''.join(' ' + token for token in required if token not in present)
+
+    result, count = re.subn(r'^(Libs[.]private:[^\r\n]*)', add_missing, text, flags=re.M)
+    if count != 1:
+        raise ValueError('Pinned x265 metadata must include one Libs.private field')
+    return result
+
+
 def validate_compiler_target(actual, target):
     arch = 'aarch64' if target['arch'] == 'arm64' else 'x86_64'
     if not actual.startswith(arch + '-'):
@@ -128,7 +164,7 @@ def compile_dependencies(spec, profile, sources, prefix, work, env, flags, link,
         # every cross target on one portable, explicitly identified source path.
         host = ('aarch64' if target['arch'] == 'arm64' else 'x86_64') + '-'
         host += 'w64-mingw32' if target['platform'] == 'windows' else ('apple-darwin' if 'sdk' in target else 'linux-gnu')
-        execute(['sh', 'configure', '--host=' + host, '--prefix=' + str(prefix), '--enable-static', '--disable-cli',
+        execute(['bash', 'configure', '--host=' + host, '--prefix=' + str(prefix), '--enable-static', '--disable-cli',
                  '--disable-opencl', '--disable-asm', '--enable-pic'], sources['x264'], env)
         install(sources['x264'])
     if 'x265' in profile['dependencies']:
@@ -157,11 +193,8 @@ def compile_dependencies(spec, profile, sources, prefix, work, env, flags, link,
         # Cross CMake has no implicit C++ link probe, so x265 omits its C++
         # runtime in generated pkg-config metadata. Preserve the explicit target
         # runtime dependency; FFmpeg's C configure probe needs it as well.
-        runtime = cpp_runtime
         pc = prefix / 'lib/pkgconfig/x265.pc'
-        text = pc.read_text()
-        text = re.sub(r'^(Libs.private:.*)$', lambda match: match[1] + ' -l' + runtime, text, flags=re.M)
-        pc.write_text(text)
+        pc.write_text(x265_static_metadata(pc.read_text(), cpp_runtime, target['platform']))
 
 
 def build(args):
@@ -171,6 +204,8 @@ def build(args):
     profile = spec['profiles'][args.profile]
     if target['platform'] not in profile['platforms']:
         raise ValueError('Profile does not support this target platform')
+    if args.host_cc and shutil.which(args.host_cc) is None:
+        raise ValueError('Missing native C compiler: ' + args.host_cc)
     cpp_runtime = cxx_runtime(target, args.cxx_runtime)
     cmake = str(args.cmake)
     if 'x265' in profile['dependencies'] and run([cmake, '--version']).splitlines()[0] != 'cmake version 3.31.6':
@@ -202,7 +237,7 @@ def build(args):
         '--disable-x86asm', '--enable-encoder=' + ','.join(encoders), '--enable-filter=' + ','.join(spec['filters']),
         '--extra-cflags=' + env['CPPFLAGS'] + ' ' + env['CFLAGS'], '--extra-ldflags=' + env['LDFLAGS']]
     ffmpeg = sources['ffmpeg']
-    execute(['sh', 'configure', *configure], ffmpeg, env)
+    run_ffmpeg_configure(configure, ffmpeg, env, args.host_cc)
     execute(['make', '-j', args.jobs], ffmpeg, env)
     execute(['make', 'install'], ffmpeg, env)
     # CMake may normalize /private/tmp to /tmp on macOS. Rewrite the
@@ -266,6 +301,8 @@ if __name__ == '__main__':
     parser.add_argument('--cxx-runtime', choices=['c++', 'stdc++', 'c++_shared'])
     parser.add_argument('--cc', help='Explicit target C driver (Windows GNU/LLVM)')
     parser.add_argument('--cxx', help='Explicit target C++ driver (Windows GNU/LLVM)')
+    parser.add_argument('--host-cc', default=os.environ.get('AVID_FFMPEG_HOST_CC'),
+                        help='Explicit native C driver for FFmpeg build-time tools')
     parser.add_argument('--cmake', type=Path, default=Path('cmake'), help='CMake 3.31.6 for the GPL software profile')
     parser.add_argument('--fetch', action='store_true', help='Deliberately acquire pinned sources/authentication inputs over HTTPS')
     parser.add_argument('--jobs', type=int, default=min(os.cpu_count() or 2, 8))

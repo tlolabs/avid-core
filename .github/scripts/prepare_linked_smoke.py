@@ -7,8 +7,8 @@ qualification suite. Older source tags retain their original compilation path.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
-import platform
 import subprocess
 import tarfile
 import zipfile
@@ -64,7 +64,12 @@ def prepare(source, target, work):
         # CLANG64/CLANGARM64 explicitly select libc++, including the x86 GNU
         # Rust C ABI target. No MSVC object or C++ ABI is mixed into the SDK.
         command += ['--cc', 'clang', '--cxx', 'clang++', '--cxx-runtime', 'c++']
-    subprocess.run(command, cwd=source, check=True)
+        # FFmpeg builds tools for the native runner as well as the target.
+        # Older immutable source tags ignore this variable, preserving their CLI.
+        subprocess.run(command, cwd=source, check=True,
+                       env={**os.environ, 'AVID_FFMPEG_HOST_CC': 'clang'})
+    else:
+        subprocess.run(command, cwd=source, check=True)
     return sdk / 'prefix', executables[0].parent
 
 

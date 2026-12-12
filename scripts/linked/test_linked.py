@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Meaningful packaging regressions: target, page geometry, source and contamination rejection."""
 import hashlib
+from contextlib import redirect_stdout
+import io
 import json
 import os
 import shutil
@@ -13,11 +15,50 @@ import unittest
 from unittest.mock import patch
 
 from binary import deployment_target, validate
-from build import toolchain, validate_compiler_target
+from build import run_ffmpeg_configure, toolchain, validate_compiler_target, x265_static_metadata
 from package import core_sources, inference_sdk, runtime_minimum, verify_dependency_closure
 from rust_runtime import copy_rust_runtime, inspect_rust_runtime
 from runtime import build_spec_projection, cxx_runtime, verify_inference_patch, verify_sdk_spec, verified_runtime_dependencies
 from source import ROOT, SPEC_PATH, acquire, extract, signature
+
+
+class LinkedConfigureTests(unittest.TestCase):
+    def test_linux_x265_configure_links_cxx_and_math(self):
+        pc = 'Libs: -L${libdir} -lx265\nLibs.private: -lrt -ldl\n'
+        updated = x265_static_metadata(pc, 'stdc++', 'linux')
+        self.assertEqual(updated, pc.replace('-lrt -ldl', '-lrt -ldl -lstdc++ -lm'))
+        self.assertEqual(x265_static_metadata(updated, 'stdc++', 'linux'), updated)
+
+    def test_android_x265_metadata_retains_libcxx_shared_and_libm(self):
+        self.assertEqual(x265_static_metadata('Libs.private: -lpthread\r\n', 'c++_shared', 'android'),
+                         'Libs.private: -lpthread -lc++_shared -lm\r\n')
+
+    def test_windows_x265_does_not_gain_unix_math_library(self):
+        self.assertEqual(x265_static_metadata('Libs.private: \n', 'c++', 'windows'),
+                         'Libs.private: -lc++\n')
+        with self.assertRaises(ValueError):
+            x265_static_metadata('Libs: -lx265\n', 'c++', 'windows')
+
+    def test_configure_uses_the_explicit_host_c_driver(self):
+        work = Path('ffmpeg')
+        with patch('build.execute') as execute:
+            run_ffmpeg_configure(['--cc=target-clang'], work, {}, 'clang')
+        execute.assert_called_once_with(
+            ['sh', 'configure', '--cc=target-clang', '--host-cc=clang'], work, {})
+
+    def test_configure_failure_emits_probe_tail_and_keeps_original_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            (work / 'ffbuild').mkdir()
+            (work / 'ffbuild/config.log').write_bytes(b'old probe ' + b'x' * 17000 + b'link error')
+            output = io.StringIO()
+            original = subprocess.CalledProcessError(1, ['sh', 'configure'])
+            with patch('build.execute', side_effect=original), redirect_stdout(output):
+                with self.assertRaises(subprocess.CalledProcessError) as failure:
+                    run_ffmpeg_configure([], work, {})
+            self.assertIs(failure.exception, original)
+            self.assertIn('link error', output.getvalue())
+            self.assertNotIn('old probe', output.getvalue())
 
 
 def target(platform='macos', arch='arm64'):

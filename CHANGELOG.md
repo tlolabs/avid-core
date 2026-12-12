@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.6
+
+- Select the installed native Clang for FFmpeg's build-time tool checks on the
+  Windows x64 and ARM64 runners.
+- Configure x264 with Bash and link the static x265 math-library dependency on
+  Linux and Android. Retain diagnostic output from failed FFmpeg configure checks.
+
 ## 0.4.5
 
 - Document the Codex, Gemini and Copilot audit loop for requested reviews.
