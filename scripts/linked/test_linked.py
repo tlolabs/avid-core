@@ -15,14 +15,27 @@ import unittest
 from unittest.mock import patch
 
 from binary import deployment_target, validate
-from build import run_ffmpeg_configure, toolchain, validate_compiler_target, x265_static_metadata
+from build import compile_dependencies, run_ffmpeg_configure, toolchain, validate_compiler_target, x265_static_metadata
 from package import core_sources, inference_sdk, runtime_minimum, verify_dependency_closure
 from rust_runtime import copy_rust_runtime, inspect_rust_runtime
 from runtime import build_spec_projection, cxx_runtime, verify_inference_patch, verify_sdk_spec, verified_runtime_dependencies
-from source import ROOT, SPEC_PATH, acquire, extract, signature
+from source import ROOT, SPEC_PATH, acquire, extract, signature, verify_ffmpeg_tree
 
 
 class LinkedConfigureTests(unittest.TestCase):
+    def test_windows_zlib_metadata_uses_the_pinned_source_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for filename in ('zlib.h', 'zconf.h', 'libz.a'):
+                (root / filename).touch()
+            spec = {'dependencies': {'zlib': {'version': '7.6.5'}}}
+            prefix = root / 'prefix'
+            with patch('build.execute'):
+                compile_dependencies(spec, {'dependencies': ['zlib']}, {'zlib': root}, prefix, root,
+                                     {'CC': 'clang', 'AR': 'llvm-ar'}, [], [], {'platform': 'windows'},
+                                     1, None, None)
+            self.assertIn('Version: 7.6.5', (prefix / 'lib/pkgconfig/zlib.pc').read_text().splitlines())
+
     def test_linux_x265_configure_links_cxx_and_math(self):
         pc = 'Libs: -L${libdir} -lx265\nLibs.private: -lrt -ldl\n'
         updated = x265_static_metadata(pc, 'stdc++', 'linux')
@@ -239,7 +252,12 @@ class ContractTests(unittest.TestCase):
     def test_pinned_spec_is_independent_from_historical_recipe(self):
         spec = json.loads(SPEC_PATH.read_text())
         old = json.loads((ROOT / 'runtime/ffmpeg/spec.json').read_text())
-        self.assertEqual(spec['ffmpeg'], old['source'])
+        self.assertEqual(old['source']['version'], '9.0.1')
+        self.assertEqual(spec['ffmpeg']['version'], '9.1')
+        for key in ('release_key_fingerprint', 'tag_key_fingerprint', 'tag_key_certificate'):
+            self.assertEqual(spec['ffmpeg'][key], old['source'][key])
+        self.assertNotEqual(spec['ffmpeg']['sha256'], old['source']['sha256'])
+        self.assertNotEqual(spec['ffmpeg']['revision'], old['source']['revision'])
         self.assertEqual(len({t['rust_target'] for t in spec['targets']}), 11)
         self.assertIn('--disable-programs', spec['configure'])
         self.assertIn('--disable-network', spec['configure'])
@@ -247,6 +265,20 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(spec['profiles']['apple-lgpl']['dependencies'], ['zlib'])
         self.assertIn('--disable-gpl', spec['profiles']['apple-lgpl']['configure'])
         self.assertIn('libx264', spec['profiles']['gpl-software']['encoders'])
+
+    def test_release_tree_only_allows_exact_generated_ff_version(self):
+        marker = {'sha256': hashlib.sha256(b'9.1\n').hexdigest(), 'executable': False}
+        tracked = {'configure': {'sha256': 'a' * 64, 'executable': True}}
+        archive = {**tracked, 'FF_VERSION': marker}
+        signed = {**tracked, 'tests/.gitignore': {'sha256': 'b' * 64, 'executable': False}}
+        self.assertEqual(verify_ffmpeg_tree(archive, signed, '9.1'), tracked)
+        for changed in (tracked, {**tracked, 'VERSION': marker},
+                        {**archive, 'FF_VERSION': dict(marker, executable=True)},
+                        {**archive, 'FF_VERSION': dict(marker, sha256='0' * 64)},
+                        {**archive, 'VERSION': marker}, {**archive, 'configure': marker},
+                        {'FF_VERSION': marker}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                verify_ffmpeg_tree(changed, signed, '9.1')
 
     def test_offline_source_rejects_hash_mismatch(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -488,6 +520,23 @@ class RuntimeOwnershipTests(unittest.TestCase):
             self.assertEqual(verified_runtime_dependencies(prefix, metadata, target('android')), {'libc++_shared.so': path.resolve()})
             path.write_bytes(elf(4096))
             with self.assertRaises(ValueError): verified_runtime_dependencies(prefix, metadata, target('android'))
+
+    def test_only_x265_sdk_reuse_requires_the_pinned_cmake(self):
+        spec = json.loads(SPEC_PATH.read_text())
+        version = json.loads(SPEC_PATH.with_name('cmake.json').read_text())['version']
+        with tempfile.TemporaryDirectory() as temporary:
+            prefix = Path(temporary)
+            (prefix / 'corresponding-source').mkdir()
+            stored = prefix / 'corresponding-source/linked-spec.json'
+            shutil.copyfile(SPEC_PATH, stored)
+            metadata = {'target_id': 'macos-arm64', 'profile': 'apple-lgpl',
+                        'spec_sha256': hashlib.sha256(stored.read_bytes()).hexdigest()}
+            verify_sdk_spec(prefix, metadata, spec)
+            for profile in ('apple-gpl', 'gpl-software'):
+                for identity in (None, 'cmake version 3.31.6', 'cmake version ' + version + '-rc1'):
+                    with self.subTest(profile=profile, identity=identity), self.assertRaisesRegex(ValueError, 'CMake'):
+                        verify_sdk_spec(prefix, dict(metadata, profile=profile, toolchain={'cmake': identity}), spec)
+                verify_sdk_spec(prefix, dict(metadata, profile=profile, toolchain={'cmake': 'cmake version ' + version}), spec)
 
     def test_added_profile_does_not_relabel_an_existing_sdk_recipe(self):
         spec = json.loads(SPEC_PATH.read_text())

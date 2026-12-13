@@ -1,11 +1,10 @@
 [package]
 name = "avid-core"
-version = "0.4.6"
+version = "0.4.7"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "GPL-3.0-or-later"
 authors = ["Thomas Lothian"]
-homepage = "https://github.com/tlolabs/avid-core"
 repository = "https://github.com/tlolabs/avid-core"
 description = "Shared artwork-and-audio video composition engine for ATIV and EnCAP"
 
@@ -19,28 +18,27 @@ resolver = "2"
 
 [features]
 # Historical executable API is explicitly excluded from production defaults.
-legacy-subprocess = []
+legacy-subprocess = ["dep:sha2"]
 
 # Opt-in diagnostics only: absent from default production builds.
 lifecycle-diagnostics = []
 
 [dependencies]
-avid-media-bridge = { path = "crates/avid-media-bridge", version = "=0.4.6" }
+avid-media-bridge = { path = "crates/avid-media-bridge", version = "=0.4.7" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-# SHA-2 0.11.1+ requires Rust 1.88; keep the established 1.85 floor.
-sha2 = "=0.11.0"
+sha2 = { version = "=0.11.3", optional = true }
 tempfile = "3.27"
 same-file = "1.0"
 # JPEG coefficient optimization and ImageOptim's PNG backend, built from source.
-turbojpeg = { version = "=1.5.1", default-features = false, features = ["cmake"] }
-oxipng = { version = "=9.1.5", default-features = false, features = ["zopfli"] }
+turbojpeg = { version = "=1.6.0", default-features = false, features = ["cmake"] }
+oxipng = { version = "=10.2.1", default-features = false, features = ["zopfli"] }
 # Keep vendored native sources fixed even when a host resolves a fresh lockfile.
 turbojpeg-sys = { version = "=1.2.0", default-features = false }
-libdeflate-sys = { version = "=1.26.1", default-features = false }
-zopfli = { version = "=0.8.2", default-features = false, features = ["std", "zlib"] }
+libdeflate-sys = { version = "=1.27.1", default-features = false }
+zopfli = { version = "=0.8.4", default-features = false, features = ["std", "zlib"] }
 # Decode album artwork alpha and independently verify optimized PNGs in tests.
-png = "=0.17.16"
+png = "=0.18.1"
 
 [[bench]]
 name = "perf_benchmark"

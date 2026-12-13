@@ -436,7 +436,7 @@ mod capture_tests {
     impl Read for Chunked<'_> {
         fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
             self.reads += 1;
-            if self.reads % 7 == 0 {
+            if self.reads.is_multiple_of(7) {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             let size = [1, 17, 8192, 31, 4093][self.reads % 5]

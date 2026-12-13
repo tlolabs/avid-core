@@ -41,11 +41,11 @@ fn main() {
             "Production SDK linkage mismatch"
         );
         assert_eq!(
-            identity["ffmpeg_version"], "9.0.1",
+            identity["ffmpeg_version"], "9.1",
             "Unpinned FFmpeg SDK version"
         );
         assert_eq!(
-            identity["source_revision"], "bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa",
+            identity["source_revision"], "74e4393595cf2b5857f0da925c4e0dd74ea306e5",
             "Unpinned FFmpeg SDK revision"
         );
         let libraries = identity["libraries"]

@@ -1,6 +1,6 @@
 # Building
 
-AVID Core requires Rust 1.85 or later, CMake and a C compiler for the target platform.
+AVID Core requires Rust 1.88 or later, CMake and a C compiler for the target platform.
 Use Xcode Command Line Tools on macOS, the MSVC C/C++ build tools for the MSVC
 Windows target, or a C build toolchain on Linux. Cargo compiles the vendored
 libjpeg-turbo and libdeflate sources pinned by `Cargo.lock`; no system ImageOptim,

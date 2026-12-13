@@ -2,14 +2,14 @@
   "schema": 1,
   "kind": "avid-linked-library-specification",
   "artifact_version": "1",
-  "source_date_epoch": 1786505071,
+  "source_date_epoch": 1795114060,
   "ffmpeg": {
-    "version": "9.0.1",
-    "tag": "n9.0.1",
-    "revision": "bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa",
+    "version": "9.1",
+    "tag": "n9.1",
+    "revision": "74e4393595cf2b5857f0da925c4e0dd74ea306e5",
     "git": "https://git.ffmpeg.org/ffmpeg.git",
-    "url": "https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz",
-    "sha256": "cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635",
+    "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+    "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
     "release_key_fingerprint": "FCF986EA15E6E293A5644F10B4322F04D67658D8",
     "tag_key_fingerprint": "DD1EC9E8DE085C629B3E1846B18E8928B3948D64",
     "tag_key_certificate": {
@@ -28,9 +28,9 @@
   ],
   "dependencies": {
     "zlib": {
-      "version": "1.3.1",
-      "url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
-      "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
+      "version": "1.4",
+      "url": "https://zlib.net/fossils/zlib-1.4.tar.gz",
+      "sha256": "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",
       "license": "Zlib",
       "reason": "PNG artwork decoding and preview encoding."
     },
@@ -43,9 +43,9 @@
       "archive_sha256": "e92edc35efe3f8c3effb0c04854de0f8428cc09a218b2062ec3fe44f8ad2aa4e"
     },
     "x265": {
-      "version": "4.1",
-      "url": "https://download.videolan.org/pub/videolan/x265/x265_4.1.tar.gz",
-      "sha256": "a31699c6a89806b74b0151e5e6a7df65de4b49050482fe5ebf8a4379d7af8f29",
+      "version": "4.4",
+      "url": "https://github.com/Multicorewareinc/x265/releases/download/4.4/x265_4.4.tar.gz",
+      "sha256": "b33b181351b004994cc02a92b4d24f389c2d666caf5edb8a96a43422e0989aee",
       "license": "GPL-2.0-or-later",
       "reason": "Existing software HEVC encoder."
     }
@@ -311,13 +311,13 @@
       "license": "IJG AND BSD-3-Clause AND Zlib"
     },
     "libdeflate-sys": {
-      "version": "1.26.1",
-      "native": "libdeflate 1.26",
+      "version": "1.27.1",
+      "native": "libdeflate 1.27",
       "source": "Cargo.lock checksummed vendored crate",
       "license": "Apache-2.0 wrapper; MIT native"
     },
     "zopfli": {
-      "version": "0.8.2",
+      "version": "0.8.4",
       "source": "Cargo.lock",
       "license": "Apache-2.0"
     }

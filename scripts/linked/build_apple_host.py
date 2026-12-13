@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import plistlib
+import shutil
 import subprocess
 
 from binary import validate_file
@@ -21,7 +22,7 @@ def build(args):
     sdk = target['sdk']
     arch = 'arm64' if target['arch'] == 'arm64' else 'x86_64'
     triple = arch + '-apple-ios' + target['minimum'] + ('-simulator' if target['platform'] == 'ios-simulator' else '')
-    command = ['xcrun', '--sdk', sdk, 'swiftc', '-parse-as-library', '-target', triple,
+    command = ['xcrun', '--sdk', sdk, 'swiftc', '-parse-as-library', '-Xlinker', '-dead_strip', '-target', triple,
         '-sdk', run(['xcrun', '--sdk', sdk, '--show-sdk-path']), '-module-cache-path', str(app.parent / (app.stem + '-ModuleCache')), '-I', str(ROOT / 'include'),
         str(ROOT / 'examples/apple-linked/AVIDCore.swift'), str(ROOT / 'examples/apple-linked/ios/App.swift'),
         str(args.core_library.resolve()), '-o', str(app / 'AVIDLinkedHost'), '-lz', '-liconv', '-lc++']
@@ -32,8 +33,11 @@ def build(args):
             'CFBundleName': 'AVID Linked Host', 'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1',
             'CFBundleShortVersionString': '1.0', 'MinimumOSVersion': target['minimum'],
             'UIDeviceFamily': [1, 2], 'UILaunchScreen': {}, 'LSRequiresIPhoneOS': True,
+            'UIApplicationSceneManifest': {'UIApplicationSupportsMultipleScenes': False,
+                                           'UISceneConfigurations': {}},
             'CFBundleSupportedPlatforms': ['iPhoneSimulator' if target['platform'] == 'ios-simulator' else 'iPhoneOS']}
     (app / 'Info.plist').write_bytes(plistlib.dumps(info))
+    shutil.copy2(ROOT / 'apple/AVIDCore/PrivacyInfo.xcprivacy', app / 'PrivacyInfo.xcprivacy')
     if target['platform'] == 'ios-simulator':
         subprocess.run(['codesign', '--force', '--sign', '-', str(app)], check=True)
     else:

@@ -17,13 +17,13 @@ source packages; this file does not claim ownership of them.
 
 | Image component | Applicable upstream license and preserved notice |
 | --- | --- |
-| `turbojpeg` 1.5.1 / `turbojpeg-sys` 1.2.0 | Unlicense or MIT Rust wrappers; [TurboJPEG MIT license](licenses/image-optimization/turbojpeg-LICENSE), [sys MIT license](licenses/image-optimization/turbojpeg-sys-LICENSE) |
+| `turbojpeg` 1.6.0 / `turbojpeg-sys` 1.2.0 | Unlicense or MIT Rust wrappers; [TurboJPEG MIT license](licenses/image-optimization/turbojpeg-LICENSE), [sys MIT license](licenses/image-optimization/turbojpeg-sys-LICENSE) |
 | Vendored libjpeg-turbo 3.1.0 | IJG and BSD-3-Clause; Zlib terms on optional SIMD source are subsumed by IJG in the combined library; [native overview/BSD text](licenses/image-optimization/libjpeg-turbo/LICENSE.md), [full IJG README](licenses/image-optimization/libjpeg-turbo/README.ijg), [Zlib notice](licenses/image-optimization/libjpeg-turbo/ZLIB-NOTICE) |
-| OxiPNG 9.1.5 | MIT, Copyright (c) 2016 Joshua Holmer; [license](licenses/image-optimization/oxipng-LICENSE) |
-| `libdeflater` / `libdeflate-sys` 1.26.1 | Apache-2.0 Rust wrappers; [libdeflater license](licenses/image-optimization/libdeflater-LICENSE), [libdeflate-sys license](licenses/image-optimization/libdeflate-sys-LICENSE) |
-| Vendored libdeflate 1.26 | MIT, Copyright 2016 Eric Biggers and Copyright 2024 Google LLC; [COPYING](licenses/image-optimization/libdeflate-COPYING) |
-| Zopfli 0.8.2 | Apache-2.0; [COPYING](licenses/image-optimization/zopfli-COPYING) |
-| `png` 0.17.16 | MIT or Apache-2.0; [MIT license](licenses/image-optimization/png-LICENSE-MIT), [Apache license](licenses/image-optimization/png-LICENSE-APACHE) |
+| OxiPNG 10.2.1 | MIT, Copyright (c) 2016 Joshua Holmer; [license](licenses/image-optimization/oxipng-LICENSE) |
+| `libdeflater` / `libdeflate-sys` 1.27.1 | Apache-2.0 Rust wrappers; [libdeflater license](licenses/image-optimization/libdeflater-LICENSE), [libdeflate-sys license](licenses/image-optimization/libdeflate-sys-LICENSE) |
+| Vendored libdeflate 1.27 | MIT, Copyright 2016 Eric Biggers and Copyright 2024 Google LLC; [COPYING](licenses/image-optimization/libdeflate-COPYING) |
+| Zopfli 0.8.4 | Apache-2.0; [COPYING](licenses/image-optimization/zopfli-COPYING) |
+| `png` 0.18.1 | MIT or Apache-2.0; [MIT license](licenses/image-optimization/png-LICENSE-MIT), [Apache license](licenses/image-optimization/png-LICENSE-APACHE) |
 
 This software is based in part on the work of the Independent JPEG Group.
 Preserve that attribution and the applicable full license texts in host binary

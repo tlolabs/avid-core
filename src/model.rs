@@ -97,8 +97,8 @@ impl RenderSettings {
 pub(crate) fn validate_dimensions(width: u32, height: u32) -> Result<()> {
     if width == 0
         || height == 0
-        || width % 2 != 0
-        || height % 2 != 0
+        || !width.is_multiple_of(2)
+        || !height.is_multiple_of(2)
         || width > MAX_OUTPUT_DIMENSION
         || height > MAX_OUTPUT_DIMENSION
         || u64::from(width) * u64::from(height) > MAX_OUTPUT_PIXELS

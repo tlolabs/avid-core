@@ -91,7 +91,7 @@ impl Stats {
 
     fn median_ms(&self) -> f64 {
         let mid = self.runs.len() / 2;
-        if self.runs.len() % 2 == 0 {
+        if self.runs.len().is_multiple_of(2) {
             (self.runs[mid - 1].as_secs_f64() + self.runs[mid].as_secs_f64()) / 2.0 * 1000.0
         } else {
             self.runs[mid].as_secs_f64() * 1000.0

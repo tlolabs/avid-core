@@ -16,9 +16,9 @@ application execution. Required tools and sources must already be present;
 
 | Profile | FFmpeg combination | Production default | Restrictions |
 | --- | --- | --- | --- |
-| `apple-lgpl` | FFmpeg 9.0.1, zlib 1.3.1, VideoToolbox H.264/HEVC and AAC/AudioToolbox; GPL, version3 and nonfree components disabled | `Renderer::default_settings()` selects Automatic | No software H.264/HEVC encoder. Simulator or device hardware initialization may fail. An explicit Software request is unsupported. |
-| `apple-gpl` | FFmpeg 9.0.1, zlib, x264/x265 plus explicit VideoToolbox H.264/HEVC and AudioToolbox | Automatic | GPL combination; provides same-codec hardware-to-software fallback. Hardware usability remains device-specific. |
-| `gpl-software` | FFmpeg 9.0.1, zlib 1.3.1, x264 `b35605ace3ddf7c1a5d67a2eb553f034aef41d55`, x265 4.1 | Software | GPL codecs; portable scalar x264/x265 builds. No claim of hardware availability. |
+| `apple-lgpl` | FFmpeg 9.1, zlib 1.4, VideoToolbox H.264/HEVC and AAC/AudioToolbox; GPL, version3 and nonfree components disabled | `Renderer::default_settings()` selects Automatic | No software H.264/HEVC encoder. Simulator or device hardware initialization may fail. An explicit Software request is unsupported. |
+| `apple-gpl` | FFmpeg 9.1, zlib, x264/x265 plus explicit VideoToolbox H.264/HEVC and AudioToolbox | Automatic | GPL combination; provides same-codec hardware-to-software fallback. Hardware usability remains device-specific. |
+| `gpl-software` | FFmpeg 9.1, zlib 1.4, x264 `b35605ace3ddf7c1a5d67a2eb553f034aef41d55`, x265 4.4 | Software | GPL codecs; portable scalar x264/x265 builds. No claim of hardware availability. |
 
 Saved `RenderSettings` retain their encoding value; the new renderer does not
 reinterpret an explicit Software or Hardware choice. The Apple profile does not
@@ -34,9 +34,9 @@ PATH lookup or package-manager fallback.
 ## Source and dependency identities
 
 FFmpeg's pinned release archive has SHA-256
-`cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635`;
-its signed tag `n9.0.1` resolves to
-`bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa`. Builds verify the pinned archive
+`1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`;
+its signed tag `n9.1` resolves to
+`74e4393595cf2b5857f0da925c4e0dd74ea306e5`. Builds verify the pinned archive
 hash, release signature, signed tag fingerprint and complete archive/tag tree
 comparison. Cached authenticated inputs permit offline builds. The release and
 tag key identities are recorded in the independent specification; no historical
@@ -49,8 +49,8 @@ configuration and per-library hashes in `linked-ffmpeg.json`.
 
 Native image dependencies remain source-built from Cargo's pinned packages:
 libjpeg-turbo 3.1.0 at `20ade4dea9589515a69793e447a6c6220b464535`
-(`turbojpeg-sys` 1.2.0), native libdeflate 1.26 (`libdeflate-sys` 1.26.1),
-OxiPNG 9.1.5 and Zopfli 0.8.2. Cargo supplies the target compiler/SDK to their
+(`turbojpeg-sys` 1.2.0), native libdeflate 1.27 (`libdeflate-sys` 1.27.1),
+OxiPNG 10.2.1 and Zopfli 0.8.4. Cargo supplies the target compiler/SDK to their
 CMake/cc builds. The final static archive is inspected member by member, so a
 host object in either dependency causes rejection. Compilation does not establish
 image-codec execution on that platform. Original notices and source checksums
@@ -78,9 +78,10 @@ python3 scripts/linked/package.py --target macos-arm64 \
 
 `--fetch` on the first command deliberately acquires missing pinned build
 sources/authentication data. Without it, missing or mismatched inputs are errors.
-GPL software builds additionally require CMake **3.31.6**, passed with
-`--cmake /path/to/cmake`. x265's pinned source uses CMake policies removed by
-CMake 4; the recipe does not silently use a different source release. x265's
+Both x265 profiles require CMake **4.5.1**. Use `--cmake /path/to/cmake`
+to select it. The [tool inventory](../runtime/linked/cmake.json) pins the four
+native smoke archives. Older source tags still select their original CMake
+3.31.6 archives from the trusted controller. The x265
 cross-generated pkg-config file receives an explicit target C++ runtime
 link dependency, avoiding accidental success through a development-machine C++
 library. ASM is disabled in both software codec builds; there is no NASM download.
@@ -192,7 +193,8 @@ included in Core's Rust staticlib. The source prefix's static pkg-config metadat
 records the FFmpeg framework/runtime requirements. Use the C ABI wrapper in
 `examples/apple-linked/AVIDCore.swift`; media policy stays in Rust.
 
-A small UIKit host creates local Unicode-path fixtures, probes, produces PNG
+The UIKit test host uses the [scene life cycle](https://developer.apple.com/documentation/uikit/transitioning-to-the-uikit-scene-based-life-cycle)
+required by the iOS 27 SDK. It creates local Unicode-path fixtures, probes, produces PNG
 previews, renders both compositions and modes, receives progress, cancels an
 export while preserving the old destination, and decodes the MP4 through
 AVAssetReader. Build it screen-free:
@@ -215,6 +217,36 @@ artifacts are not notarization targets; the UIKit app is a development/test host
 A deliberate distributable macOS host must separately follow the repository's
 Developer ID/notarization workflow, Apple Accepted status, stapling and Gatekeeper
 verification.
+
+## Apple store distribution
+
+Core supplies libraries and test hosts. The unsigned iOS device example and
+the macOS command-line examples are for integration testing. A store submission
+requires an actual host product, distribution provisioning and a signed archive.
+The host team should complete the following checks.
+
+- Check [Apple’s deployment and SDK requirements](https://developer.apple.com/support/upcoming-requirements/).
+  Select the highest minimum OS among the host, media and transcription targets.
+  Test export, cancellation, model removal and offline use on supported devices.
+- Follow the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
+  for sandbox access, user-selected files, model downloads and updates. Use the
+  Mac App Store update channel for a Mac App Store host. Exclude executable
+  downloads, external media helpers and `legacy-subprocess`. Explain and request
+  consent for required model downloads, including their sizes, before transfer.
+- Include [Core’s privacy resources](../PRIVACY.md). Apple slice packages carry
+  `resources/PrivacyInfo.xcprivacy`. Add it when wrapping a raw library in a
+  [static framework](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files).
+  Check the final archive for required-reason APIs and third-party manifests.
+  MLX and FluidAudio contain file metadata calls, and FluidAudio also includes
+  a capacity check in its LFM3 code. Inspect what the host links and uses.
+  Core cannot declare reasons on behalf of an unrelated SDK. Reconcile the
+  resulting report with the host’s App Store Connect privacy answers.
+- Review [distribution rights](../LICENSING_REVIEW.md) for Core, linked codecs,
+  static relinking, SDKs and each model. The `apple-lgpl` name describes FFmpeg.
+  Core remains GPL-3.0-or-later. No store clearance is implied by that profile.
+- Validate the signed host archive in Xcode and App Store Connect. Check
+  entitlements, bundled libraries, privacy resources and the host’s metadata.
+  Developer ID notarization for direct Mac distribution is a separate workflow.
 
 ## Windows/Linux shared packages
 

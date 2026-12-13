@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.7 - 2026-12-13
+
+- Update linked media builds to signed FFmpeg 9.1, zlib 1.4 and x265 4.4.
+  Pin CMake 4.5.1 for x265 and keep the historical executable runtime intact.
+- Update Rust to 1.100.1 and raise the minimum supported version to 1.88
+  for SHA-2, OxiPNG and Zopfli. Refresh the lockfile, image codecs, license
+  records and Windows bindings.
+- Refresh FluidAudio, MLX Audio, MLX Swift and SwiftPM dependencies. Keep the
+  patched portable Whisper SDK on 1.8.2 pending a compatible safety patch.
+- Include Apple file-access privacy manifests and exclude managed iOS model
+  caches from backups. Launch the iOS integration host with UIKit scenes and
+  document host requirements for App Store distribution.
+- Check the actual onset of decoded tones, including FFmpeg 9.1’s zero-based
+  Vorbis timestamps. Preserve regression coverage for delayed tracks.
+- Update the Android integration example and weekly smoke tool pins. The
+  Sunday schedule and four Linux and Windows targets are unchanged.
+
 ## 0.4.6
 
 - Select the installed native Clang for FFmpeg's build-time tool checks on the

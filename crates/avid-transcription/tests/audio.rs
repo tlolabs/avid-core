@@ -101,17 +101,19 @@ fn supported_audio_formats_decode_on_their_source_clock() {
         cancelled: &|| false,
         progress: &|_| {},
     };
-    // Independent FFmpeg decoding with aresample:first_pts=0 yields these counts.
+    // Independent FFmpeg 9.1 decoding with aresample:first_pts=0 yields these counts.
     // WMA retains its real 92 ms source delay and its final timestamp-less frame;
-    // Vorbis has a 128/44100-second delay, while Opus priming is discarded.
+    // Vorbis now reports PTS 0 and 43,972 decoded samples at 44.1 kHz. The
+    // 128 priming samples are not a track delay. Opus priming is discarded.
     for (name, expected_count, initial_silence) in [
         ("audio.wma", 17_076usize, 1_472usize),
         ("alac.m4a", 16_000, 0),
-        ("vorbis.ogg", 16_000, 46),
+        ("vorbis.ogg", 15_954, 0),
         ("audio.opus", 16_000, 0),
     ] {
         let mut count = 0;
         let mut energy = 0.;
+        let mut first_tone = None;
         decode_audio(&fixtures.join(name), 16_000, 1, &control, &mut |chunk| {
             assert!(
                 (chunk.start_seconds - count as f64 / 16_000.).abs() < 1e-9,
@@ -126,6 +128,13 @@ fn supported_audio_formats_decode_on_their_source_clock() {
                 chunk.samples[..silence].iter().all(|v| *v == 0.),
                 "{name}: source delay lost"
             );
+            if first_tone.is_none() {
+                first_tone = chunk
+                    .samples
+                    .iter()
+                    .position(|v| v.abs() > 0.02)
+                    .map(|i| count + i);
+            }
             count += chunk.samples.len();
             energy += chunk
                 .samples
@@ -140,6 +149,10 @@ fn supported_audio_formats_decode_on_their_source_clock() {
             "{name}: {count} samples, expected {expected_count}"
         );
         assert!(energy > 1., "{name}: no decoded tone");
+        assert!(
+            first_tone.is_some_and(|i| (initial_silence..initial_silence + 16).contains(&i)),
+            "{name}: first tone at {first_tone:?}, expected within 1 ms of sample {initial_silence}"
+        );
     }
 }
 

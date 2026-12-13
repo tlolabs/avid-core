@@ -12,8 +12,8 @@ shared C interface is not evidence of native mobile inference.
 | Transcript validation, single/batch corrections | `AVIDTranscription.Transcript`; safe Rust `avid-transcription` | Swift Codable/portable Rust JSON, source-relative seconds | Swift/Rust shared-fixture provenance round trips and contract tests; edits clear only affected words and invalidate transcript-wide alignment provenance |
 | Captions, trims/timeline mapping, SRT/WebVTT | Existing Swift `CaptionBuilder`/`CaptionExporter`; portable Rust contract | No inference SDK/helper | Tests cover Unicode, source offsets, trims, missing timing, subtitle injection and submillisecond quantization; animated burn-in remains outside this feature |
 | Whisper recognition | Preserved `WhisperKitProvider`, Argmax revision `9f99b5cb6a907730543823ad271b82532782a899` | Core ML model artifacts and pinned local tokenizer | Apple adapter contract tests pass, including SDK pin consistency; older real large-v3 results remain historical; no new large-v3 weights downloaded or inference run |
-| Parakeet recognition | Preserved `FluidAudioProvider`, revision `ee78635d23d52379117554ba72358b65a0612447` | Core ML; Apple runtime | Full adapter suite builds/runs on macOS ARM64; native provider inference result is recorded separately below |
-| Qwen recognition/alignment | Preserved `QwenASRProvider`/`QwenAlignmentProvider`, MLX Audio revision `df2a2546705f50ca267037702a34cd63aa6e35a6`, MLX 0.33.0 | MLX safetensors, Apple silicon | Real offline recognition, corrected-text alignment, loading cancellation and repeated calls pass on macOS ARM64. Recognition remains untimed until alignment. No nonApple Qwen adapter |
+| Parakeet recognition | Preserved `FluidAudioProvider`, revision `a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb` | Core ML; Apple runtime | Full adapter suite builds/runs on macOS ARM64; native provider inference result is recorded separately below |
+| Qwen recognition/alignment | Preserved `QwenASRProvider`/`QwenAlignmentProvider`, MLX Audio revision `ea001a1087a813abd1d73d7267fb9f807bddb319`, MLX 0.33.1 | MLX safetensors, Apple silicon | Earlier SDK pins passed offline recognition, corrected-text alignment, cancellation and repeat calls on macOS ARM64. Recheck inference with these pins. Recognition remains untimed until alignment. No nonApple Qwen adapter |
 | Portable Whisper recognition | `avid-transcription` + narrow `avid-whisper-bridge`, whisper.cpp 1.8.2 commit `4979e04f5dcaccb36057e059bbaed8a2f5288315` | CPU, exact GGML tiny English manifest | Actual offline macOS ARM64 inference, repeated jobs, progress, cancellation and 12.5 s source offset pass; additional native platforms unqualified |
 | Portable word timing | Native Whisper BPE token timestamps grouped at actual whitespace boundaries | Exact English tiny model | Actual timing/caption smoke passes. Recognizer timing is experimental, not forced alignment or acoustic ground-truth validation. Missing native times remain missing; no interpolation |
 | Portable forced alignment | Explicit unsupported capability | No supported nonApple aligner/model supplied | `transcription_align` returns `unsupported_capability`; never recognizes corrected text again. This requested scope remains incomplete |
@@ -88,6 +88,12 @@ initial timestamp still fails, and every available timestamp remains subject to
 discontinuity validation. Genuine track delay is emitted as silence.
 
 ## Portable runtime and model identity
+
+The portable SDK stays on the patched 1.8.2 build. The 1.9.6 loader and
+backend allocation cleanup changed upstream. The existing exception-safety
+patch no longer applies cleanly and combining both cleanup paths could free
+the same state twice. A replacement needs new ownership tests, fault injection
+and matching receipt identities before adoption.
 
 The portable profile has no default model substitution. Hosts explicitly choose
 `whisper-cpp-tiny-en`; it is an additional English-only model, **not** a replacement

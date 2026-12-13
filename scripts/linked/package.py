@@ -60,7 +60,7 @@ def core_sources():
                                      'ls-files', '-co', '--exclude-standard', '-z']).decode().split('\0')
     roots = ('src/', 'crates/', 'include/', 'scripts/linked/', 'runtime/linked/', 'runtime/ffmpeg/', 'examples/', 'licenses/', 'tests/', 'apple/')
     fixed = {'Cargo.toml', 'Cargo.lock', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'rust-toolchain.toml',
-             'LICENSING_REVIEW.md', 'docs/BUILDING.md', 'docs/DEPENDENCIES.md',
+             'LICENSING_REVIEW.md', 'PRIVACY.md', 'docs/BUILDING.md', 'docs/DEPENDENCIES.md',
              'docs/dependency-inventory.json', 'script/build_whisper.py'}
     selected = {name for name in names if name and (name in fixed or name.startswith(roots) or (name.startswith('docs/linked') and name.endswith('.md')))}
     for name in selected:
@@ -214,6 +214,11 @@ def package(args):
         shutil.copy2(path, destination / 'lib' / name)
     for name in ('avid_core.h', 'module.modulemap'):
         shutil.copy2(ROOT / 'include' / name, destination / 'include' / name)
+    if target['platform'] in ('macos', 'ios', 'ios-simulator'):
+        # The raw .a cannot bundle resources. Ship the manifest for the static
+        # framework target alongside the library and cover it in SHA256SUMS.
+        (destination / 'resources').mkdir()
+        shutil.copy2(ROOT / 'apple/AVIDCore/PrivacyInfo.xcprivacy', destination / 'resources')
     if not build_receipt.get('rust_runtime'):
         raise ValueError('Core receipt lacks Rust std/compiler_builtins runtime notices; rebuild the receipt')
     copy_rust_runtime(build_receipt['rust_runtime'], destination / 'licenses/rust-runtime')

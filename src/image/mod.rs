@@ -261,7 +261,7 @@ fn inspect_png(input: &[u8]) -> Result<()> {
                 || palette_entries.is_some()
                 || length == 0
                 || length > 768
-                || length % 3 != 0
+                || !length.is_multiple_of(3)
                 || matches!(color_type, 0 | 4)
             {
                 return Err(invalid());
@@ -282,9 +282,8 @@ fn inspect_png(input: &[u8]) -> Result<()> {
                 2 => {
                     matches!(bit_depth, 8 | 16)
                         && payload.len() == 6
-                        && payload.chunks_exact(2).all(|sample| {
-                            u32::from(u16::from_be_bytes([sample[0], sample[1]]))
-                                < (1_u32 << bit_depth)
+                        && payload.as_chunks::<2>().0.iter().all(|sample| {
+                            u32::from(u16::from_be_bytes(*sample)) < (1_u32 << bit_depth)
                         })
                 }
                 3 => palette_entries.is_some_and(|entries| (1..=entries).contains(&payload.len())),

@@ -138,10 +138,10 @@ concurrency. Zopfli effort can substantially lengthen an uninterruptible phase.
 
 ## Source pins and ImageOptim differences
 
-Core pins `turbojpeg =1.5.1`, `turbojpeg-sys =1.2.0`, `oxipng =9.1.5`,
-`libdeflate-sys =1.26.1`, `zopfli =0.8.2` and `png =0.17.16`. The exact native pins
+Core pins `turbojpeg =1.6.0`, `turbojpeg-sys =1.2.0`, `oxipng =10.2.1`,
+`libdeflate-sys =1.27.1`, `zopfli =0.8.4` and `png =0.18.1`. The exact native pins
 also survive fresh dependency resolution by a host. The `-sys` crates compile
-vendored libjpeg-turbo 3.1.0 and libdeflate 1.26 sources. Builds need Rust 1.85,
+vendored libjpeg-turbo 3.1.0 and libdeflate 1.27 sources. Builds need Rust 1.88,
 CMake and a target C compiler; cross-builds also need the target SDK and archiver.
 The static JPEG build allows a scalar fallback when NASM is unavailable and
 needs no prebuilt codec/tool download.

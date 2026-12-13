@@ -9,7 +9,7 @@ import re
 import shutil
 import subprocess
 
-from runtime import android_runtime, cxx_runtime
+from runtime import android_runtime, cxx_runtime, verify_x265_cmake
 from source import ROOT, SPEC_PATH, acquire, authenticate_ffmpeg, digest, extract, run
 
 
@@ -155,7 +155,11 @@ def compile_dependencies(spec, profile, sources, prefix, work, env, flags, link,
         for name in ('zlib.h', 'zconf.h'):
             shutil.copy2(zlib / name, prefix / 'include' / name)
         shutil.copy2(zlib / 'libz.a', prefix / 'lib/libz.a')
-        (prefix / 'lib/pkgconfig/zlib.pc').write_text('prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\nName: zlib\nDescription: pinned zlib\nVersion: 1.3.1\nLibs: -L${libdir} -lz\nCflags: -I${includedir}\n')
+        (prefix / 'lib/pkgconfig/zlib.pc').write_text(
+            'prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n'
+            'Name: zlib\nDescription: pinned zlib\n'
+            f"Version: {spec['dependencies']['zlib']['version']}\n"
+            'Libs: -L${libdir} -lz\nCflags: -I${includedir}\n')
     else:
         execute(['sh', 'configure', '--static', '--prefix=' + str(prefix)], zlib, env)
         install(zlib)
@@ -186,8 +190,7 @@ def compile_dependencies(spec, profile, sources, prefix, work, env, flags, link,
         execute([cmake, '-S', sources['x265'] / 'source', '-B', xbuild, '-G', 'Unix Makefiles',
                  '-DCMAKE_TOOLCHAIN_FILE=' + str(toolchain_file), '-DCMAKE_BUILD_TYPE=Release',
                  '-DCMAKE_INSTALL_PREFIX=' + str(prefix), '-DCMAKE_INSTALL_LIBDIR=lib', '-DENABLE_SHARED=OFF',
-                 '-DENABLE_CLI=OFF', '-DENABLE_ASSEMBLY=OFF', '-DENABLE_LIBNUMA=OFF', '-DCMAKE_POSITION_INDEPENDENT_CODE=ON',
-                 '-DCMAKE_POLICY_VERSION_MINIMUM=3.5'], work, env)
+                 '-DENABLE_CLI=OFF', '-DENABLE_ASSEMBLY=OFF', '-DENABLE_LIBNUMA=OFF', '-DCMAKE_POSITION_INDEPENDENT_CODE=ON'], work, env)
         execute([cmake, '--build', xbuild, '--parallel', jobs], work, env)
         execute([cmake, '--install', xbuild], work, env)
         # Cross CMake has no implicit C++ link probe, so x265 omits its C++
@@ -208,8 +211,8 @@ def build(args):
         raise ValueError('Missing native C compiler: ' + args.host_cc)
     cpp_runtime = cxx_runtime(target, args.cxx_runtime)
     cmake = str(args.cmake)
-    if 'x265' in profile['dependencies'] and run([cmake, '--version']).splitlines()[0] != 'cmake version 3.31.6':
-        raise ValueError('x265 requires pinned CMake 3.31.6; provide --cmake /path/to/cmake')
+    if 'x265' in profile['dependencies']:
+        verify_x265_cmake(run([cmake, '--version']).splitlines()[0])
     work = args.work.resolve()
     if any(c.isspace() for c in str(work)):
         raise ValueError('Upstream configure requires a work path without whitespace')
@@ -287,6 +290,8 @@ def build(args):
     for path in archives.values():
         shutil.copy2(path, output_sources / path.name)
     shutil.copy2(SPEC_PATH, output_sources / 'linked-spec.json')
+    if 'x265' in profile['dependencies']:
+        shutil.copy2(SPEC_PATH.with_name('cmake.json'), output_sources / 'cmake.json')
     shutil.copytree(ROOT / 'scripts/linked', output_sources / 'scripts', ignore=shutil.ignore_patterns('__pycache__'))
     print('Built linked libraries (native execution not yet qualified):', prefix)
 
@@ -303,7 +308,7 @@ if __name__ == '__main__':
     parser.add_argument('--cxx', help='Explicit target C++ driver (Windows GNU/LLVM)')
     parser.add_argument('--host-cc', default=os.environ.get('AVID_FFMPEG_HOST_CC'),
                         help='Explicit native C driver for FFmpeg build-time tools')
-    parser.add_argument('--cmake', type=Path, default=Path('cmake'), help='CMake 3.31.6 for the GPL software profile')
+    parser.add_argument('--cmake', type=Path, default=Path('cmake'), help='Pinned CMake from runtime/linked/cmake.json for profiles with x265')
     parser.add_argument('--fetch', action='store_true', help='Deliberately acquire pinned sources/authentication inputs over HTTPS')
     parser.add_argument('--jobs', type=int, default=min(os.cpu_count() or 2, 8))
     build(parser.parse_args())

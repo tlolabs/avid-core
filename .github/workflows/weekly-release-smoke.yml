@@ -58,7 +58,7 @@ jobs:
         shell: bash
         working-directory: source
     env:
-      RUSTUP_TOOLCHAIN: "1.100.0"
+      RUSTUP_TOOLCHAIN: "1.100.1"
       RUST_TARGET: ${{ matrix.target == 'linux-x64' && 'x86_64-unknown-linux-gnu' || matrix.target == 'linux-arm64' && 'aarch64-unknown-linux-gnu' || matrix.target == 'windows-x64' && 'x86_64-pc-windows-msvc' || 'aarch64-pc-windows-msvc' }}
     steps:
       - name: Check out the current smoke controller
@@ -82,7 +82,7 @@ jobs:
             --detect --legacy-rust-target "$RUST_TARGET" >> "$GITHUB_OUTPUT"
       - name: Install native linked Windows tools
         if: steps.layout.outputs.linked == 'true' && startsWith(matrix.target, 'windows-')
-        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           msystem: ${{ matrix.target == 'windows-arm64' && 'CLANGARM64' || 'CLANG64' }}
           update: false
@@ -95,9 +95,9 @@ jobs:
         if: steps.layout.outputs.linked == 'true' && startsWith(matrix.target, 'linux-')
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config curl python3 gnupg
       - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          toolchain: "1.100.0"
+          toolchain: "1.100.1"
           targets: ${{ steps.layout.outputs.rust_target }}
       - name: Compile the native library
         if: steps.layout.outputs.linked != 'true'

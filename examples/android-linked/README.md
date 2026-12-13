@@ -1,8 +1,11 @@
 # Android linked test host
 
-Requires JDK17, Gradle8.11.1, Android SDK35, NDK 28.2.13676358 and verified Core Android
-API26+ `arm64-v8a` / `x86_64` artifacts. This host has not been compiled or run in
-the current environment, which has no Android SDK/NDK/emulator/device.
+The host uses [Android Gradle plugin 9.5.3](https://developer.android.com/build/releases/agp-9-5-0-release-notes)
+with JDK 17 or later and Gradle 9.6.0 or later. Compile and target Android SDK 37.
+Use NDK 28.2.13676358 and verified Core Android API 26+ artifacts for both
+`arm64-v8a` and `x86_64`. Run `gradle tasks` from this directory to check project
+configuration. This check passed with Gradle 9.9.4 and JDK 25. Android SDK and
+NDK were unavailable for APK assembly and device verification.
 
 Build Core/FFmpeg with the target instructions in `docs/linked-artifacts.md`.
 Build this transport separately for each ABI:

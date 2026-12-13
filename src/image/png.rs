@@ -3,7 +3,7 @@
 
 use super::{inspect_png, ImageOptimizationOptions, OptimizationEffort};
 use crate::{CancellationToken, Error, Result};
-use std::{io::Cursor, num::NonZeroU8};
+use std::{io::Cursor, num::NonZeroU64};
 
 pub(super) fn optimize(
     input: &[u8],
@@ -44,9 +44,10 @@ pub(super) fn optimize(
             OptimizationEffort::Extra => 15,
             OptimizationEffort::Insane => 30,
         };
-        options.deflate = oxipng::Deflaters::Zopfli {
-            iterations: NonZeroU8::new(iterations).unwrap(),
-        };
+        options.deflater = oxipng::Deflater::Zopfli(oxipng::ZopfliOptions {
+            iteration_count: NonZeroU64::new(iterations).unwrap(),
+            ..Default::default()
+        });
         let candidate = oxipng::optimize_from_memory(&best, &options).map_err(codec_error)?;
         if candidate.len() < best.len() {
             best = candidate;

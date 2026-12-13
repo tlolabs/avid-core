@@ -120,6 +120,7 @@ public actor ModelStore {
         try ensureDirectory(parent, under: rootDirectory)
         let staging = parent.appendingPathComponent(".\(model.installationID).partial", isDirectory: true)
         try ensureDirectory(staging, under: rootDirectory)
+        try excludeManagedCacheFromBackup(staging)
         var completed: Int64 = 0
         for artifact in model.artifacts {
             try Task.checkCancellation()
@@ -183,6 +184,7 @@ public actor ModelStore {
         let staging = parent.appendingPathComponent(".avid-import-\(UUID().uuidString)", isDirectory: true)
         try ensureDirectory(staging, under: rootDirectory)
         defer { try? FileManager.default.removeItem(at: staging) }
+        try excludeManagedCacheFromBackup(staging)
         for artifact in model.artifacts {
             try Task.checkCancellation()
             let target = staging.appendingPathComponent(artifact.path)
@@ -234,7 +236,21 @@ public actor ModelStore {
         guard FileManager.default.fileExists(atPath: modelDirectory.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw ModelStoreError.missingArtifact(modelDirectory.path)
         }
+        // Cover pre-existing installations and restore the flag if publication reset it.
+        try excludeManagedCacheFromBackup(directory)
         return InstalledModel(descriptor: model, directory: modelDirectory)
+    }
+
+    /// Only the store's cache copies are replaceable. Leave the caller's root and import source alone.
+    private func excludeManagedCacheFromBackup(_ directory: URL) throws {
+        #if os(iOS)
+        try rejectSymlinks(directory, under: rootDirectory)
+        var cache = directory
+        guard try cache.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup != true else { return }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try cache.setResourceValues(values)
+        #endif
     }
 
     private func verifyForScopedUse(_ model: ModelDescriptor, at directory: URL,

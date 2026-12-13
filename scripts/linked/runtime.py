@@ -5,7 +5,7 @@ import platform
 import shutil
 
 from binary import validate_file
-from source import ROOT, digest
+from source import ROOT, SPEC_PATH, digest
 
 
 def verify_inference_patch(prefix, metadata):
@@ -86,6 +86,12 @@ def build_spec_projection(spec, target_id, profile_name):
             'target': {name: value for name, value in target.items() if name != 'validation_status'}}
 
 
+def verify_x265_cmake(identity):
+    version = json.loads(SPEC_PATH.with_name('cmake.json').read_text())['version']
+    if identity != 'cmake version ' + version:
+        raise ValueError(f'x265 requires pinned CMake {version}; rebuild with --cmake /path/to/cmake')
+
+
 def verify_sdk_spec(prefix, metadata, current_spec):
     original_path = prefix / 'corresponding-source/linked-spec.json'
     if digest(original_path) != metadata.get('spec_sha256'):
@@ -97,6 +103,8 @@ def verify_sdk_spec(prefix, metadata, current_spec):
         raise ValueError('Unknown SDK target/profile in recorded specification') from error
     if not same:
         raise ValueError('Selected SDK target/profile recipe changed; rebuild the linked SDK')
+    if 'x265' in current_spec['profiles'][metadata['profile']]['dependencies']:
+        verify_x265_cmake(metadata.get('toolchain', {}).get('cmake'))
 
 
 def verified_runtime_dependencies(prefix, metadata, target):

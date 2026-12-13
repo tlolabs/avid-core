@@ -2,6 +2,7 @@
 name = "avid-transcription"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.88"
 license = "GPL-3.0-or-later"
 description = "Offline linked transcription contracts, verified model leases, and portable Whisper inference"
 
@@ -12,8 +13,7 @@ whisper = ["dep:avid-whisper-bridge", "dep:avid-media-bridge"]
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-# SHA-2 0.11.1+ requires Rust 1.88; keep the established 1.85 floor.
-sha2 = "=0.11.0"
+sha2 = "=0.11.3"
 tempfile = "3.27"
 fs2 = "=0.4.3"
 avid-whisper-bridge = { path = "../avid-whisper-bridge", optional = true }
@@ -23,7 +23,7 @@ avid-media-bridge = { path = "../avid-media-bridge", optional = true }
 libc = "=0.2.191"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "=0.101.0", features = ["Win32_Storage_FileSystem"] }
 
 [[example]]
 name = "recognize"

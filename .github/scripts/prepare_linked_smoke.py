@@ -29,13 +29,18 @@ def release_layout(source, target, legacy_target):
     return {'linked': linked, 'rust_target': TARGETS[target][1] if linked else legacy_target}
 
 
+def cmake_archive(source, target_id):
+    # The tagged source only selects the build generation. Never take URLs or
+    # checksums from it. Older linked tags explicitly require CMake 3.31.6.
+    if (source / 'runtime/linked/cmake.json').is_file():
+        return json.loads((ROOT / 'runtime/linked/cmake.json').read_text())['archives'][target_id]
+    legacy = json.loads((ROOT / 'runtime/ffmpeg/spec.json').read_text())
+    return legacy['build_tools']['cmake_archives'][target_id]
+
+
 def prepare(source, target, work):
     target_id, _ = TARGETS[target]
-    # Use the current controller's unchanged pinned tool archive identity, not an
-    # arbitrary executable URL supplied by a source tag.
-    spec = json.loads((ROOT / 'runtime/ffmpeg/spec.json').read_text())
-    cmake_key = 'windows-' + ('arm64' if target.endswith('arm64') else 'x86_64') if target.startswith('windows') else target_id
-    item = spec['build_tools']['cmake_archives'][cmake_key]
+    item = cmake_archive(source, target_id)
     work.mkdir(parents=True, exist_ok=False)
     archive = work / item['url'].rsplit('/', 1)[1]
     subprocess.run(['curl', '--fail', '--location', '--proto', '=https', '--proto-redir', '=https',

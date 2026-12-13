@@ -118,6 +118,19 @@ def tree(archive, prefix=''):
     return files
 
 
+def verify_ffmpeg_tree(actual, upstream, version):
+    upstream = {name: entry for name, entry in upstream.items()
+                if not PurePosixPath(name).name.startswith('.git')}
+    # Starting with the pinned 9.1 release, ffbuild/version.sh reads FF_VERSION.
+    # Only this generated file may differ from the signed source tag.
+    expected_version = hashlib.sha256((version + '\n').encode()).hexdigest()
+    if actual.get('FF_VERSION') != {'sha256': expected_version, 'executable': False}:
+        raise ValueError('Archive FF_VERSION differs')
+    if 'FF_VERSION' in upstream or actual != {**upstream, 'FF_VERSION': actual['FF_VERSION']}:
+        raise ValueError('Signed source tree differs from release archive')
+    return upstream
+
+
 def authenticate_ffmpeg(spec, cache, fetch=False):
     """Retain the executable recipe's signed archive AND signed tag verification."""
     source = spec['ffmpeg']
@@ -126,7 +139,8 @@ def authenticate_ffmpeg(spec, cache, fetch=False):
     if digest(certificate) != source['tag_key_certificate']['sha256']:
         raise ValueError('Pinned FFmpeg tag certificate differs')
     release_key = cache / 'ffmpeg-release-key.asc'
-    release_signature = cache / 'ffmpeg-release.asc'
+    # Recipe 7 shares this cache and must keep its own ffmpeg-release.asc.
+    release_signature = archive.with_name(archive.name + '.asc')
     repo = cache / 'ffmpeg-provenance.git'
     if fetch:
         for dest, url in [(release_key, 'https://ffmpeg.org/ffmpeg-devel.asc'),
@@ -153,13 +167,7 @@ def authenticate_ffmpeg(spec, cache, fetch=False):
         signature(tag_status, source['tag_key_fingerprint'])
     actual = tree(archive.read_bytes(), 'ffmpeg-' + source['version'] + '/')
     upstream = tree(subprocess.check_output(['git', '-C', str(repo), 'archive', revision]))
-    for name in list(upstream):
-        if PurePosixPath(name).name.startswith('.git'):
-            del upstream[name]
-    if actual.pop('VERSION', None) != {'sha256': hashlib.sha256((source['version'] + '\n').encode()).hexdigest(), 'executable': False}:
-        raise ValueError('Archive VERSION differs')
-    if actual != upstream:
-        raise ValueError('Signed source tree differs from release archive')
+    upstream = verify_ffmpeg_tree(actual, upstream, source['version'])
     return {'schema': 1, 'status': 'verified', 'source_revision': revision,
             'archive_sha256': digest(archive), 'tree_sha256': hashlib.sha256(json.dumps(upstream, sort_keys=True).encode()).hexdigest(),
             'release_key_fingerprint': source['release_key_fingerprint'],

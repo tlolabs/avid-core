@@ -76,7 +76,7 @@ renderer.render(&RenderRequest {
 Build-time `AVID_FFMPEG_PREFIX` must point to the exact target SDK produced by
 Core's linked build tooling. No arbitrary installed FFmpeg is a production
 fallback. `AVID_FFMPEG_DEV=1` explicitly permits an unqualified development SDK.
-The 0.4.6 [source workspace](docs/RELEASING.md) contains the local bridge crates. Host adoption
+The 0.4.7 [source workspace](docs/RELEASING.md) contains the local bridge crates. Host adoption
 still requires target-native qualification; existing consumer pins are unchanged.
 See [building](docs/BUILDING.md), [dependencies](docs/DEPENDENCIES.md), and
 [verification](docs/TESTING.md).
@@ -129,7 +129,8 @@ fallback; the software-only GPL profile uses x264/x265 across platforms.
 An LGPL-only FFmpeg profile does
 not relicense Core or establish App Store eligibility. Static-link obligations,
 model licenses, third-party rights and copyright-holder permissions require
-separate assessment for each combined distribution. See [licensing](LICENSING_REVIEW.md)
+separate assessment for each combined distribution. See the [Apple distribution checklist](docs/linked-artifacts.md#apple-store-distribution),
+[privacy notice](PRIVACY.md), [licensing](LICENSING_REVIEW.md)
 and [third-party notices](THIRD_PARTY_NOTICES.md). No stores or release assets are
 published by these build/test tools.
 

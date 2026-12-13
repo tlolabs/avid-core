@@ -41,7 +41,7 @@ fn png_fixture(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
-        encoder.set_filter(png::FilterType::NoFilter);
+        encoder.set_filter(png::Filter::NoFilter);
         encoder
             .add_text_chunk("Description".into(), "AVID artwork source metadata".into())
             .unwrap();
@@ -59,7 +59,7 @@ fn png16_fixture(width: u32, height: u32, samples: &[u8]) -> Vec<u8> {
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Sixteen);
         encoder.set_compression(png::Compression::Fast);
-        encoder.set_filter(png::FilterType::NoFilter);
+        encoder.set_filter(png::Filter::NoFilter);
         encoder
             .add_text_chunk("Description".into(), "AVID 16-bit artwork".into())
             .unwrap();
@@ -86,7 +86,7 @@ fn decode_png_samples(bytes: &[u8]) -> (png::OutputInfo, Vec<u8>) {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND);
     let mut reader = decoder.read_info().unwrap();
-    let mut decoded = vec![0; reader.output_buffer_size()];
+    let mut decoded = vec![0; reader.output_buffer_size().unwrap()];
     let info = reader.next_frame(&mut decoded).unwrap();
     decoded.truncate(info.buffer_size());
     let decoded = match info.color_type {
@@ -249,7 +249,7 @@ fn png_preserves_sixteen_bit_samples_and_opaque_indexed_pixels() {
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Sixteen);
         encoder.set_compression(png::Compression::Fast);
-        encoder.set_filter(png::FilterType::NoFilter);
+        encoder.set_filter(png::Filter::NoFilter);
         encoder
             .write_header()
             .unwrap()
@@ -1015,7 +1015,7 @@ fn cmyk_jpeg_rejection_does_not_change_existing_output() {
 
 fn adam7_fixture(input: &[u8]) -> Vec<u8> {
     let mut options = oxipng::Options::from_preset(0);
-    options.interlace = Some(oxipng::Interlacing::Adam7);
+    options.interlace = Some(true);
     options.force = true;
     options.bit_depth_reduction = false;
     options.color_type_reduction = false;

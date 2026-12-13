@@ -12,7 +12,7 @@ cargo check --locked --offline --all-targets
 cargo test --locked --offline --all-targets
 cargo test --locked --offline --doc
 cargo clippy --locked --offline --all-targets -- -D warnings
-cargo +1.85.0 check --locked --offline --all-targets
+cargo +1.88.0 check --locked --offline --all-targets
 python3 script/dependency_inventory.py --check
 python3 -m unittest discover -s scripts/linked -p 'test_*.py'
 python3 -m unittest discover -s script -p 'test_*.py'
